@@ -203,7 +203,10 @@ const DATASET_REGISTRY = [
     //   마커 = 진초록(markerColor 'lte'), 미조치(에메랄드)와 구별. 기본 꺼짐·켤 때만 받음(deferred).
     { code: 'l', fileByJisa: './data/michochi-lte/*.json', category: '미조치lte',
       label: null, uiLabel: '미조치(lte)', statsLabel: '미조치(lte)', menuOrder: -0.5, deferred: true,
-      markerColor: 'lte', archivesGlob: 'data/michochi-lte-completed-archive-*.json' },
+      markerColor: 'lte', archivesGlob: 'data/michochi-lte-completed-archive-*.json',
+      // 마커 위 HPGP 글씨(2026-11-30 영준님 "미조치lte 리스트의 hpgp 마커표시해서 올려") — DCU통신방식 HPGP 인 계기가 든 마커만.
+      //   나머지 lte 계기는 DCU통신방식 빈값(대장미등재)이라 글씨 없음.
+      badgeFrom: { field: 'DCU통신방식', map: { 'HPGP': 'HPGP' } } },
     // 완료 아카이브 — 실효에서 완료돼 빠진 건들. 지도에는 안 올라가고 통계 분모에만 들어간다.
     //   파일이 날짜별로 늘어나므로 glob 으로 잡는다(archivesGlob).
     { code: 'a', category: '완료아카이브', onMap: false, statsLabel: '완료 아카이브', plainKey: true,

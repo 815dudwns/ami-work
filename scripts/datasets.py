@@ -72,7 +72,9 @@ DATASETS = [
     #   js/datasets.js 주석 참조. 같은 빌더 scripts/build_michochi_data.py 가 계기 단위로 나눈다.
     {"code": "l", "fileByJisa": "data/michochi-lte/*.json", "category": "미조치lte",
      "uiLabel": "미조치(lte)", "statsLabel": "미조치(lte)", "deferred": True,
-     "archivesGlob": "data/michochi-lte-completed-archive-*.json"},
+     "archivesGlob": "data/michochi-lte-completed-archive-*.json",
+     # 마커 위 HPGP 글씨(2026-11-30) — js/datasets.js badgeFrom 과 같아야 한다(test_datasets_parity)
+     "badgeFrom": {"field": "DCU통신방식", "map": {"HPGP": "HPGP"}}},
     # 지도에는 안 올라가고 통계 분모에만 들어간다.
     {"code": "a", "category": "완료아카이브", "onMap": False, "statsLabel": "완료 아카이브", "plainKey": True,
      "archivesGlob": "data/site-data-completed-archive-*.json"},
