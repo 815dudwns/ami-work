@@ -1207,6 +1207,14 @@ def main():
         print("\n타입 | 오늘 사용 | 보유")
         for x in stock["table"]:
             print(f"{x['type']} | {x['used']} | {x['stock']}")
+        # awms still books these to me but there is no physical unit (영준님 2026-12-02 "자재보고 때 표시")
+        try:
+            ex = json.loads((ROOT / "cst-input/backend/stock_exclude.json").read_text())["macs"]
+            ghost = sorted(m for m, why in ex.items() if "장부 잔여" in why)
+            if ghost:
+                print(f"장부엔 있고 실자재 없음 {len(ghost)}개 (재고에서 뺌): {' '.join(ghost)}")
+        except Exception:
+            pass
     jp = Path(a.json_out) if a.json_out else outdir / f"{a.day}.json"
     jp.write_text(json.dumps({
         "day": a.day, "generatedAt": datetime.datetime.now(KST).isoformat(timespec="seconds"),
