@@ -119,8 +119,16 @@ def main():
     new_key_l = keys_by_meter(after_l)
     moved = sorted(m for m in old_key if m in new_key_c)
     moved_set = set(moved)
-    if set(old_key) != moved_set | set(new_key_l) or moved_set & set(new_key_l):
-        sys.exit("before-lte meters != moved + after-lte meters — wrong --before-dir?")
+    if moved_set & set(new_key_l):
+        sys.exit("a meter is in both 미조치 and lte after the move — wrong --before-dir?")
+    # Meters dropped by another axis after the move (e.g. 합동 철거 axis on a later build) are neither in 미조치
+    # nor in lte now. Their records stay where they are — reported, not copied.
+    dropped = sorted(set(old_key) - moved_set - set(new_key_l))
+    if len(dropped) > 50:
+        sys.exit(f"{len(dropped)} before-lte meters are in neither list now — wrong --before-dir?")
+    if dropped:
+        print(f"dropped from both lists since the move (other exclusion axes, not copied) {len(dropped)}: "
+              + ", ".join(f"{m} {old_key[m]}" for m in dropped))
     hp = Counter(str(r.get("DCU통신방식") or "") for r in before_l if str(r["계기번호"]) in moved_set)
     print(f"moved meters {len(moved):,} (DCU통신방식 {dict(hp)}) · after: 미조치 {len(after_c):,} · lte {len(after_l):,}")
 
