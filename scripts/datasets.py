@@ -62,9 +62,9 @@ DATASETS = [
     #     fileByJisa 의 "*" 자리에 넣는 조각은 scripts/jisa_split.py JISA_SLUG(= js/datasets.js JISA_FILE_SLUG).
     {"code": "c", "fileByJisa": "data/michochi/*.json", "category": "미조치", "uiLabel": "미조치",
      "statsLabel": "미조치", "archivesGlob": "data/michochi-completed-archive-*.json", "deferred": True,
-     # 마커 위 PLC / IoT 글씨(2026-11-10) — js/datasets.js badgeFrom 과 같아야 한다(test_datasets_parity)
-     "badgeFrom": {"field": "DCU통신방식", "map": {"PLC": "PLC", "K-DCU": "IoT"}},
-     # 2026-11-10 DCU 있는 계기만 — 없는 계기는 아래 미조치(lte)
+     # 마커 위 PLC / IoT 글씨(2026-11-10), HPGP 글씨(2026-12-02) — js/datasets.js badgeFrom 과 같아야 한다(test_datasets_parity)
+     "badgeFrom": {"field": "DCU통신방식", "map": {"PLC": "PLC", "K-DCU": "IoT", "HPGP": "HPGP"}},
+     # 2026-11-10 DCU 있는 계기만 — 없는 계기는 아래 미조치(lte). 2026-12-02 부터 DCU 통신방식 PLC·K-DCU·HPGP
      # 헬퍼·아미큐 라벨·통계 모두 넣는다(2026-11-09 영준님). 11/08 엔 통계 noStats 였다.
      },
     # 미조치(lte) — 미조치 중 DCU 없는 계기(2026-11-10). 상태키 '주소|미조치lte'(2026-11-12 미조치와 분리 —
@@ -72,9 +72,8 @@ DATASETS = [
     #   js/datasets.js 주석 참조. 같은 빌더 scripts/build_michochi_data.py 가 계기 단위로 나눈다.
     {"code": "l", "fileByJisa": "data/michochi-lte/*.json", "category": "미조치lte",
      "uiLabel": "미조치(lte)", "statsLabel": "미조치(lte)", "deferred": True,
-     "archivesGlob": "data/michochi-lte-completed-archive-*.json",
-     # 마커 위 HPGP 글씨(2026-11-30) — js/datasets.js badgeFrom 과 같아야 한다(test_datasets_parity)
-     "badgeFrom": {"field": "DCU통신방식", "map": {"HPGP": "HPGP"}}},
+     "archivesGlob": "data/michochi-lte-completed-archive-*.json"},
+     # 11/30 의 HPGP 글씨(badgeFrom)는 2026-12-02 HPGP 를 미조치로 옮기며 뺐다 — lte 는 대장미등재만
     # 지도에는 안 올라가고 통계 분모에만 들어간다.
     {"code": "a", "category": "완료아카이브", "onMap": False, "statsLabel": "완료 아카이브", "plainKey": True,
      "archivesGlob": "data/site-data-completed-archive-*.json"},

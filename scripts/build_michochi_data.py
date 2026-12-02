@@ -398,23 +398,28 @@ def main():
     # ── 미조치 / 미조치(lte) 나누기(2026-11-10 영준님 "변대주 기준으로 dcu 가 있는 개소와 없는 개소로") ──
     #   계기 단위다 — 대장(dcu_master)에서 DCU 를 찾았고 그 DCU 통신방식이 PLC·K-DCU 인 계기 = 미조치,
     #   나머지(대장미등재 · DCU 통신방식 HPGP — 영준님 "Hpgp lte포함해") = 미조치(lte).
+    #   ★2026-12-02 HPGP 는 미조치로 옮김(영준님 "지도 hpgp를 미조치리스트로 옮기고 Lte만 남기는") —
+    #     미조치 = DCU 대장 찾음 + PLC·K-DCU·HPGP, 미조치(lte) = 대장미등재(DCU통신방식 빈값)만.
+    #     옮긴 계기의 옛 기록 '주소|미조치lte' -> '주소|미조치' 는 scripts/migrate_michochi_hpgp_keys.py(드라이런 기본).
     #   한 주소에 양쪽이 섞이면 두 리스트에 다 나온다(마커마다 그 리스트 계기만). 좌표·주소·칸은 안 바꾼다.
     #   ★상태키는 리스트마다 따로 — 미조치 '주소|미조치' · 미조치(lte) '주소|미조치lte'(2026-11-12 영준님 "모든리스트 개별동작하게").
     dcu = [x for x in out if is_plc_dcu(x)]
     lte = [x for x in out if not is_plc_dcu(x)]
     print(f'나누기 기준 {dict(Counter((x.get("대장출처", "")[:10], x.get("DCU통신방식", "")) for x in out).most_common())}')
-    print(f'나누기: 미조치(DCU PLC·K-DCU) {len(dcu):,}계기 · {len({x["주소"] for x in dcu}):,}개소 / '
+    print(f'나누기: 미조치(DCU PLC·K-DCU·HPGP) {len(dcu):,}계기 · {len({x["주소"] for x in dcu}):,}개소 / '
           f'미조치(lte) {len(lte):,}계기 · {len({x["주소"] for x in lte}):,}개소 / '
           f'섞인 개소 {len({x["주소"] for x in dcu} & {x["주소"] for x in lte}):,}')
     write_split({'c': (dcu, OUT_TPL), 'l': (lte, OUT_LTE_TPL)}, out)
 
 
-MICHOCHI_DCU_COMM = ('PLC', 'K-DCU')   # 미조치에 남는 DCU 통신방식 — HPGP 는 lte 로(2026-11-10 영준님)
+# 미조치에 남는 DCU 통신방식 — 11/10 엔 HPGP 를 lte 로 보냈고, 2026-12-02 영준님 지시로 HPGP 도 미조치로.
+#   미조치(lte) 에는 대장미등재(통신방식 빈값)만 남는다.
+MICHOCHI_DCU_COMM = ('PLC', 'K-DCU', 'HPGP')
 
 
 def is_plc_dcu(x):
     """미조치(DCU)에 남는 계기인가 — DCU 대장에서 찾았고(대장출처 'dcu_master/...', 못 찾으면 '대장미등재')
-    그 DCU 통신방식(DCU통신방식)이 PLC·K-DCU. 아니면 미조치(lte)."""
+    그 DCU 통신방식(DCU통신방식)이 PLC·K-DCU·HPGP(2026-12-02 부터). 아니면 미조치(lte)."""
     return (str(x.get('대장출처') or '').startswith('dcu_master/')
             and str(x.get('DCU통신방식') or '').strip() in MICHOCHI_DCU_COMM)
 

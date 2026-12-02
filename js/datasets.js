@@ -188,8 +188,10 @@ const DATASET_REGISTRY = [
     { code: 'c', fileByJisa: './data/michochi/*.json', category: '미조치', label: null, uiLabel: '미조치', menuOrder: -1,
       statsLabel: '미조치', archivesGlob: 'data/michochi-completed-archive-*.json', deferred: true,
       // ★마커 위 PLC / IoT 글씨(2026-11-10 영준님 "위에 plc / iot 글씨"). 둘 다 있으면 'PLC·IoT'. 상세엔 추가 없음.
-      badgeFrom: { field: 'DCU통신방식', map: { 'PLC': 'PLC', 'K-DCU': 'IoT' } },
+      //   2026-12-02 HPGP 도 이 리스트로 와서 'HPGP' 글씨(섞이면 이어붙임, 예 'PLC·HPGP').
+      badgeFrom: { field: 'DCU통신방식', map: { 'PLC': 'PLC', 'K-DCU': 'IoT', 'HPGP': 'HPGP' } },
       // ★2026-11-10 DCU 있는 개소만(변대주 대장 dcu_master 에서 찾은 계기). 없는 계기는 아래 미조치(lte).
+      //   2026-12-02 영준님 "지도 hpgp를 미조치리스트로 옮기고 Lte만 남기는" — DCU 통신방식 PLC·K-DCU·HPGP.
       // ★헬퍼·아미큐 리스트 라벨에는 넣는다(2026-11-09 영준님 "리스트업할 때마다 잘 넣어") — 인덱스가 커져도
       //   헬퍼는 ETag 확인이라 안 바뀌면 304. 예전 noLabel(크기 때문에 뺌)은 되돌렸다.
       // ★통계에 넣는다(2026-11-09 영준님 "미조치 통계 적용"). 11/08 엔 크기 때문에 noStats 였다.
@@ -203,10 +205,9 @@ const DATASET_REGISTRY = [
     //   마커 = 진초록(markerColor 'lte'), 미조치(에메랄드)와 구별. 기본 꺼짐·켤 때만 받음(deferred).
     { code: 'l', fileByJisa: './data/michochi-lte/*.json', category: '미조치lte',
       label: null, uiLabel: '미조치(lte)', statsLabel: '미조치(lte)', menuOrder: -0.5, deferred: true,
-      markerColor: 'lte', archivesGlob: 'data/michochi-lte-completed-archive-*.json',
-      // 마커 위 HPGP 글씨(2026-11-30 영준님 "미조치lte 리스트의 hpgp 마커표시해서 올려") — DCU통신방식 HPGP 인 계기가 든 마커만.
-      //   나머지 lte 계기는 DCU통신방식 빈값(대장미등재)이라 글씨 없음.
-      badgeFrom: { field: 'DCU통신방식', map: { 'HPGP': 'HPGP' } } },
+      markerColor: 'lte', archivesGlob: 'data/michochi-lte-completed-archive-*.json' },
+      // 마커 글씨 없음 — 11/30 의 HPGP 글씨(badgeFrom)는 2026-12-02 HPGP 를 미조치로 옮기며 뺐다.
+      //   이제 lte 계기는 전부 대장미등재(DCU통신방식 빈값).
     // 완료 아카이브 — 실효에서 완료돼 빠진 건들. 지도에는 안 올라가고 통계 분모에만 들어간다.
     //   파일이 날짜별로 늘어나므로 glob 으로 잡는다(archivesGlob).
     { code: 'a', category: '완료아카이브', onMap: false, statsLabel: '완료 아카이브', plainKey: true,
