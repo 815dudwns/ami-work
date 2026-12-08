@@ -52,16 +52,19 @@ DATASETS = [
     #     작업 지시가 나가고 공개로 바꿀 때 그 점을 함께 판단해야 한다. js/datasets.js 주석 참조
     {"code": "m", "file": "data/michunggu-data.json", "category": "미청구",
      "uiLabel": "25미청구", "statsLabel": "25미청구", "deferred": True,
+     "allowGroup": "owner", "statsEvenIfGroup": True,  # ★2026-12-08 당분간 비공개(관리자만) — 되돌리기 = 이 줄 삭제(js 도)
      "archivesGlob": "data/michunggu-completed-archive-*.json"},
     # 25년 미청구불가 — js/datasets.js 주석 참조. 전 작업자 공개.
     {"code": "u", "file": "data/michunggu-bulga-data.json", "category": "미청구불가",
      "uiLabel": "25년 미청구불가", "statsLabel": "25년 미청구불가", "deferred": True,
+     "allowGroup": "owner", "statsEvenIfGroup": True,  # ★2026-12-08 당분간 비공개(관리자만) — 되돌리기 = 이 줄 삭제(js 도)
      "archivesGlob": "data/michunggu-bulga-completed-archive-*.json"},
     # 미조치 — 미설치 고객 리스트(11/06) AE·G·아미고 + 실효 잔여(2026-11-07). js/datasets.js 주석 참조
     #   ★지사별 파일(2026-11-08) — 58MB 한 파일을 매번 통째로 해석하던 것이 지도 첫 진입을 멈췄다.
     #     fileByJisa 의 "*" 자리에 넣는 조각은 scripts/jisa_split.py JISA_SLUG(= js/datasets.js JISA_FILE_SLUG).
     {"code": "c", "fileByJisa": "data/michochi/*.json", "category": "미조치", "uiLabel": "미조치",
      "statsLabel": "미조치", "archivesGlob": "data/michochi-completed-archive-*.json", "deferred": True,
+     "allowGroup": "owner", "statsEvenIfGroup": True,  # ★2026-12-08 당분간 비공개(관리자만) — 되돌리기 = 이 줄 삭제(js 도)
      # 마커 위 PLC / IoT 글씨(2026-11-10), HPGP 글씨(2026-12-02) — js/datasets.js badgeFrom 과 같아야 한다(test_datasets_parity)
      "badgeFrom": {"field": "DCU통신방식", "map": {"PLC": "PLC", "K-DCU": "IoT", "HPGP": "HPGP"}},
      # 2026-11-10 DCU 있는 계기만 — 없는 계기는 아래 미조치(lte). 2026-12-02 부터 DCU 통신방식 PLC·K-DCU·HPGP
@@ -72,6 +75,7 @@ DATASETS = [
     #   js/datasets.js 주석 참조. 같은 빌더 scripts/build_michochi_data.py 가 계기 단위로 나눈다.
     {"code": "l", "fileByJisa": "data/michochi-lte/*.json", "category": "미조치lte",
      "uiLabel": "미조치(lte)", "statsLabel": "미조치(lte)", "deferred": True,
+     "allowGroup": "owner", "statsEvenIfGroup": True,  # ★2026-12-08 당분간 비공개(관리자만) — 되돌리기 = 이 줄 삭제(js 도)
      "archivesGlob": "data/michochi-lte-completed-archive-*.json"},
      # 11/30 의 HPGP 글씨(badgeFrom)는 2026-12-02 HPGP 를 미조치로 옮기며 뺐다 — lte 는 대장미등재만
     # 지도에는 안 올라가고 통계 분모에만 들어간다.

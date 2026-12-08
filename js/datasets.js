@@ -28,7 +28,10 @@
 //   fileByJisa file 대신 지사별 파일 템플릿. '*' 자리에 JISA_FILE_SLUG(아래) 조각. 지도는 고른 지사 파일만 받는다
 //              (js/map.js loadDataset). 파일 목록은 datasetFiles(d) — 스크립트는 scripts/datasets.py dataset_files
 //   allowGroup 지정하면 그 계정 그룹에만 보인다(js/auth.js AUTH_GROUPS). 통계 분모에서도 빠진다
-//              ★2026-09-20 현재 쓰는 리스트가 없다 — 25미청구·미청구불가는 전 작업자 공개다
+//              ★2026-12-08 영준님 "합동시공 / 한산교체를 제외한 리스트를 당분간 비공개로 돌릴거야 당연히 나빼고" —
+//                25미청구·25년불가·미조치·미조치(lte) 에 allowGroup 'owner' + statsEvenIfGroup(통계 분모·헬퍼/아미큐
+//                라벨은 그대로). 숨는 곳 = 다른 계정의 지도 메뉴·마커·검색(그 리스트 완료 아카이브 행 포함).
+//                되돌리기 = 그 네 리스트의 '2026-12-08 당분간 비공개' 줄을 지운다(js·py 둘 다)
 //   ── 2026-11-10 리스트 처리 레지스트리화(영준님 "어느 리스트가 들어오더라도 알아서 반영") ──
 //   plainKey   true 면 상태키가 맨 주소(갈리면 도로명 사다리) — 실효·완료아카이브만. 없으면 '주소|<키 카테고리>'
 //              네임스페이스다(js/status-key.js NAMESPACED_CATEGORIES 를 여기서 만든다 — 새 리스트는 자동 네임스페이스)
@@ -164,6 +167,7 @@ const DATASET_REGISTRY = [
     //     확인용 리스트(LP무기록)와 달리 이건 실제 작업 대상이라 실적이다(영준님 2026-09-18).
     { code: 'm', file: './data/michunggu-data.json', category: '미청구', label: null,
       deferred: true, markerColor: 'michunggu',
+      allowGroup: 'owner', statsEvenIfGroup: true,   // ★2026-12-08 당분간 비공개(관리자만) — 되돌리기 = 이 줄 삭제
       uiLabel: '25미청구', statsLabel: '25미청구', archivesGlob: 'data/michunggu-completed-archive-*.json' },
     // 25년 미청구불가 — 25년 불가 중 '가서 다시 해볼 수 있는' 사유만 추린 것.
     //   판정 정본 research/불가사유_분류_확정_20260920.json (사유조합 945종 중 대상 505종).
@@ -175,6 +179,7 @@ const DATASET_REGISTRY = [
     //   바꾸면 이미 쌓인 완료 기록이 끊긴다([[jongno_workstatus_address_key_partial]]).
     { code: 'u', file: './data/michunggu-bulga-data.json', category: '미청구불가', label: null,
       uiLabel: '25년불가', statsLabel: '25년불가', deferred: true, markerColor: 'bulga',
+      allowGroup: 'owner', statsEvenIfGroup: true,   // ★2026-12-08 당분간 비공개(관리자만) — 되돌리기 = 이 줄 삭제
       archivesGlob: 'data/michunggu-bulga-completed-archive-*.json' },
     // 미조치 — 주덕기 과장 미설치 고객 리스트(11/06) 중 AE·G·아미고(계기번호 3~4자리 기준), 이미 시공한 계기는
     //   PM 이 뺐다 + 실효 잔여 15계기(2026-11-07, 영준님 이름 '미조치').
@@ -187,6 +192,7 @@ const DATASET_REGISTRY = [
     //   ★지사별 파일(2026-11-08) — 58MB 한 파일을 매번 통째로 해석하던 것이 첫 진입을 멈췄다. 고른 지사 파일만 받는다.
     { code: 'c', fileByJisa: './data/michochi/*.json', category: '미조치', label: null, uiLabel: '미조치', menuOrder: -1,
       statsLabel: '미조치', archivesGlob: 'data/michochi-completed-archive-*.json', deferred: true,
+      allowGroup: 'owner', statsEvenIfGroup: true,   // ★2026-12-08 당분간 비공개(관리자만) — 되돌리기 = 이 줄 삭제
       // ★마커 위 PLC / IoT 글씨(2026-11-10 영준님 "위에 plc / iot 글씨"). 둘 다 있으면 'PLC·IoT'. 상세엔 추가 없음.
       //   2026-12-02 HPGP 도 이 리스트로 와서 'HPGP' 글씨(섞이면 이어붙임, 예 'PLC·HPGP').
       badgeFrom: { field: 'DCU통신방식', map: { 'PLC': 'PLC', 'K-DCU': 'IoT', 'HPGP': 'HPGP' } },
@@ -205,7 +211,9 @@ const DATASET_REGISTRY = [
     //   마커 = 진초록(markerColor 'lte'), 미조치(에메랄드)와 구별. 기본 꺼짐·켤 때만 받음(deferred).
     { code: 'l', fileByJisa: './data/michochi-lte/*.json', category: '미조치lte',
       label: null, uiLabel: '미조치(lte)', statsLabel: '미조치(lte)', menuOrder: -0.5, deferred: true,
-      markerColor: 'lte', archivesGlob: 'data/michochi-lte-completed-archive-*.json' },
+      markerColor: 'lte', archivesGlob: 'data/michochi-lte-completed-archive-*.json',
+      allowGroup: 'owner', statsEvenIfGroup: true,   // ★2026-12-08 당분간 비공개(관리자만) — 되돌리기 = 이 줄 삭제
+    },
       // 마커 글씨 없음 — 11/30 의 HPGP 글씨(badgeFrom)는 2026-12-02 HPGP 를 미조치로 옮기며 뺐다.
       //   이제 lte 계기는 전부 대장미등재(DCU통신방식 빈값).
     // 완료 아카이브 — 실효에서 완료돼 빠진 건들. 지도에는 안 올라가고 통계 분모에만 들어간다.
