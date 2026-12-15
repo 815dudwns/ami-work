@@ -36,6 +36,45 @@ GEO_CACHE = ROOT / 'data/inbox_hansan/geocode-cache.json'
 HANSAN = '(한산)'
 
 
+COORD2ADDR_URL = 'https://dapi.kakao.com/v2/local/geo/coord2address.json'
+
+
+def fill_road(out):
+    """도로명주소 채우기(2026-12-15 영준님 — 730행 전부 비어 상세에 도로명이 안 나오고 길찾기에 빈 값이 갔다).
+    지번 -> 카카오 주소검색의 road_address(지오코딩 캐시에 이미 있다), 없으면 좌표 -> coord2address 의 도로명.
+    ★상태키(주소 = 지번)는 안 바꾼다 — 도로명주소 칸만. 원본에 도로명이 있으면 그대로 둔다.
+    ★근사 좌표(동 중심)는 coord2address 를 안 쓴다 — 그 자리 도로명은 이 개소가 아니다.
+    ★도로명이 다른 구면 안 싣는다(미조치 빌더와 같은 규칙 — 경계 건물)."""
+    import re
+    import geocode_cascade as G
+    cache = json.loads(GEO_CACHE.read_text(encoding='utf-8'))
+    full = lambda a: re.sub(r'^서울\s', '서울특별시 ', S.ws(a))  # noqa: E731
+    gu = lambda a: (re.search(r'(\S+구)(\s|$)', a or '') or [None, None])[1]  # noqa: E731
+    how = Counter()
+    for x in out:
+        if x.get('도로명주소'):
+            how['원본 도로명'] += 1
+            continue
+        g = cache.get(x['주소']) or {}
+        road, src = full(g.get('road')), 'kakao 주소검색'
+        if not road and x.get('좌표정확도') == 'exact' and x.get('lat') is not None:
+            k = f"coord2road:{x['lat']:.6f},{x['lng']:.6f}"
+            if k not in cache:
+                r = G._kakao.get(COORD2ADDR_URL, params={'x': x['lng'], 'y': x['lat']}, timeout=15)
+                r.raise_for_status()
+                docs = r.json().get('documents') or []
+                ra = (docs[0].get('road_address') or {}) if docs else {}
+                cache[k] = ra.get('address_name') or ''
+                GEO_CACHE.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding='utf-8')
+            road, src = full(cache[k]), 'coord2address'
+        if road and gu(road) == gu(x['주소']):
+            x['도로명주소'] = road
+            how[src] += 1
+        else:
+            how['없음(다른 구·근사 좌표·응답 없음)'] += 1
+    print(f'도로명주소 {dict(how)}')
+
+
 def main():
     _, src = S.load_source()
     src = [r for r in src if S.ws(r.get('요청일')) == HANSAN]
@@ -61,6 +100,7 @@ def main():
         sys.exit(f'★주소를 못 읽은 행 {bad_addr} — parse_addr_any 를 고치고 다시 돌려라(행을 버리지 않는다)')
 
     geo = S.geocode_rows(out, GEO_CACHE, lambda x: x['_how'])
+    fill_road(out)
     fixed = [(x['계기번호'], x['주소_원문'], x['주소'], x['_how']) for x in out if x['_how']]
     for x in out:
         x.pop('_how')
