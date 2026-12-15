@@ -26,7 +26,8 @@ What this builds
 The inherited rows are frozen on the first run (data/inbox_mibogang_20261215/inherited_rows.json) — after the
 move they are gone from the source lists, so a rerun must not read those lists again.
 
-    python3 scripts/build_mibogang_data.py            # build + gates
+    python3 scripts/build_mibogang_data.py              # build + gates (offline)
+    python3 scripts/build_mibogang_data.py --fetch-ws   # first read the 묶음 1 status keys (READ-ONLY workStatus GET) for 완료일
 """
 import json
 import re
@@ -184,6 +185,83 @@ def admin_row(x, kind):
 
 
 STATE_KO = {'complete': '완료', 'fail': '불가', 'hold': '보류'}
+WS_G1 = INBOX / 'ws_g1.json'          # 묶음 1 지도 상태키의 workStatus(state·updatedAt·updatedByName 만) — --fetch-ws
+WS_URL = 'https://ami-work-1c49a-default-rtdb.asia-southeast1.firebasedatabase.app/workStatus/charger4eleccar'
+
+
+def fetch_ws(rows):
+    """READ-ONLY GET of the 묶음 1 status keys (one request per key). Keeps 3 fields only. Never writes Firebase."""
+    import urllib.parse
+    import urllib.request
+    from concurrent.futures import ThreadPoolExecutor
+    from fb_rest import authed
+    from status_key import encode_key
+    keys = sorted({l['상태키'] for x in rows if x['묶음'] == '1' for l in x['지도리스트']})
+
+    def get(k):
+        u = f'{WS_URL}/{urllib.parse.quote(encode_key(k), safe="")}.json'
+        v = json.load(urllib.request.urlopen(authed(u), timeout=60))
+        return k, ({f: v.get(f) for f in ('state', 'updatedAt', 'updatedByName')} if isinstance(v, dict) else None)
+    with ThreadPoolExecutor(6) as ex:
+        got = dict(ex.map(get, keys))
+    WS_G1.write_text(json.dumps(got, ensure_ascii=False, indent=0), encoding='utf-8')
+    print(f'workStatus read-only: {len(keys)} keys · records {sum(1 for v in got.values() if v)} -> {WS_G1.relative_to(ROOT)}')
+
+
+def kst_day(v):
+    """updatedAt (ISO or unix ms) -> 'YYYYMMDD' KST."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    if v in (None, ''):
+        return ''
+    try:
+        if isinstance(v, (int, float)) or str(v).isdigit():
+            d = datetime.fromtimestamp(int(v) / 1000, tz=ZoneInfo('Asia/Seoul'))
+        else:
+            d = datetime.fromisoformat(str(v).replace('Z', '+00:00')).astimezone(ZoneInfo('Asia/Seoul'))
+        return d.strftime('%Y%m%d')
+    except (ValueError, OSError):
+        return ''
+
+
+def done_dates(g1):
+    """계기번호 -> (완료일 YYYYMMDD, 근거). 지도 완료 기록 > 보강현황 현장앱 > 합동 작업일 > 25미청구 최종시공일."""
+    import glob
+    import sqlite3
+    ws = json.loads(WS_G1.read_text(encoding='utf-8')) if WS_G1.exists() else {}
+    out = {}
+    for x in g1:
+        for l in x['지도리스트']:
+            v = ws.get(l['상태키'])
+            if v and v.get('state') == 'complete' and kst_day(v.get('updatedAt')):
+                d = kst_day(v['updatedAt'])
+                if x['계기번호'] not in out or d < out[x['계기번호']][0]:
+                    out[x['계기번호']] = (d, f"지도 {LIST_NAME.get(l['리스트'], l['리스트'])} 완료")
+    need = {x['계기번호'] for x in g1} - set(out)
+    con = sqlite3.connect(ROOT / 'data/ami.db')
+    for m in sorted(need):
+        r = con.execute('SELECT "현장앱","26년시공앱" FROM boranggi WHERE 계기번호_norm=? OR 계기번호_2=? '
+                        'ORDER BY snapshot DESC', (m, m)).fetchall()
+        for a, b in r:
+            d = next((re.sub(r'\D', '', str(v))[:8] for v in (a, b) if re.match(r'^\d{4}-\d{2}-\d{2}', str(v or ''))), '')
+            if d:
+                out[m] = (d, '보강현황 현장앱')
+                break
+    con.close()
+    need -= set(out)
+    for pat, field, why in (('data/hapdong-data.json', '작업일', '합동 작업일'),
+                            ('data/hapdong-data-archive.json', '작업일', '합동 작업일'),
+                            ('data/hapdong-completed-archive-*.json', '작업일', '합동 작업일'),
+                            ('data/michunggu-data.json', '최종시공일', '25미청구 최종시공일'),
+                            ('data/michunggu-completed-archive-*.json', '최종시공일', '25미청구 최종시공일')):
+        for f in sorted(glob.glob(str(ROOT / pat))):
+            for r in json.loads(Path(f).read_text(encoding='utf-8')):
+                m = norm_meter(r.get('계기번호'))
+                d = re.sub(r'\D', '', str(r.get(field) or ''))[:8]
+                if m in need and len(d) == 8:
+                    out[m] = (d, why)
+                    need.discard(m)
+    return out
 
 
 def main():
@@ -317,6 +395,13 @@ def main():
 
     MOVED.write_text(json.dumps(moved, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     g1 = [admin_row(x, '1') for x in rows if x['묶음'] == '1']
+    dd = done_dates([x for x in rows if x['묶음'] == '1'])
+    for r in g1:
+        d, why = dd.get(r['계기번호'], ('', ''))
+        r['완료일'], r['완료근거'] = d, why
+        r['11/30 이전 완료'] = 'O' if d and d <= '20261130' else ''
+    print(f'g1 완료일 {dict(Counter(r["완료근거"] or "(모름)" for r in g1))} · 11/30 이전 '
+          f'{sum(1 for r in g1 if r["11/30 이전 완료"])}')
     g2 = [admin_row(x, '2') for x in rows if x['묶음'] == '2']
     ADMIN_OUT.write_text(json.dumps({'기준': '1130_통합통계 미보강수량 리스트(주덕기 과장 12/15)', 'g1': g1, 'g2': g2,
                                      'noaddr': noaddr}, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
@@ -340,4 +425,6 @@ def main():
 
 
 if __name__ == '__main__':
+    if '--fetch-ws' in sys.argv:
+        fetch_ws(load_classified()[0])
     main()

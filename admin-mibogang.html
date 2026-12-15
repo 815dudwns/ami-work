@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>미보강 관리 - AMI</title>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <script src="js/fb-config.js?v=20261215b"></script>
+    <script src="js/secure-data.js?v=20261215b"></script>
+    <script src="js/auth.js?v=20261215b"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, 'Noto Sans KR', sans-serif; background: #f3f4f6; color: #111827; }
+        .header { background: #1e3a8a; color: white; padding: 12px 16px; position: sticky; top: 0; z-index: 20; display: flex; gap: 12px; align-items: center; }
+        .header a { color: rgba(255,255,255,0.8); text-decoration: none; font-size: 14px; }
+        .header h1 { font-size: 17px; flex: 1; }
+        .wrap { padding: 12px 16px 40px; }
+        .note { font-size: 12px; color: #6b7280; margin-bottom: 10px; line-height: 1.6; }
+        .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+        .tab { padding: 8px 12px; border: 1px solid #d1d5db; background: white; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; }
+        .tab.on { background: #1e3a8a; color: white; border-color: #1e3a8a; }
+        .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; font-size: 13px; }
+        .bar select, .bar input { padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 13px; }
+        .bar button { padding: 7px 12px; border: none; border-radius: 6px; background: #047857; color: white; font-weight: 700; cursor: pointer; }
+        .count { color: #374151; font-weight: 700; }
+        .tbl-wrap { overflow: auto; background: white; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); max-height: calc(100vh - 210px); }
+        table { border-collapse: collapse; width: 100%; font-size: 12px; }
+        th, td { padding: 6px 8px; border-bottom: 1px solid #f3f4f6; text-align: left; white-space: nowrap; }
+        th { position: sticky; top: 0; background: #f9fafb; cursor: pointer; user-select: none; font-weight: 700; color: #374151; }
+        th.sorted::after { content: attr(data-dir); color: #1e3a8a; margin-left: 4px; }
+        td.mono { font-family: ui-monospace, Menlo, monospace; }
+        tr.flag td { background: #fff7ed; }
+        .err { color: #dc2626; padding: 20px; }
+    </style>
+</head>
+<body>
+<div class="header">
+    <a href="map.html">지도</a>
+    <h1>미보강 관리</h1>
+</div>
+<div class="wrap">
+    <div class="note" id="note">불러오는 중…</div>
+    <div class="tabs" id="tabs"></div>
+    <div class="bar">
+        <label>구 <select id="f-gu"></select></label>
+        <label>LP칸 <select id="f-lp"></select></label>
+        <label id="f-old-wrap" style="display:none;"><input type="checkbox" id="f-old"> 11/30 이전 완료만</label>
+        <input type="text" id="f-q" placeholder="계기번호·주소 검색">
+        <span class="count" id="count"></span>
+        <button id="btn-xlsx">엑셀 내려받기</button>
+    </div>
+    <div class="tbl-wrap"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+</div>
+<script>
+// ── 관리자 전용 (admin.html 과 같은 게이트) ─────────────────────────────
+(function adminGate() {
+    const s = (typeof authGetSession === 'function') ? authGetSession() : null;
+    if (!s || s.role !== 'admin') {
+        try { document.body.innerHTML = ''; } catch (_) {}
+        window.location.replace(s ? 'map.html' : 'login.html');
+        throw new Error('forbidden: admin only');
+    }
+})();
+authRequire();
+
+// 미보강 관리(2026-12-15, 영준님) — 주덕기 과장 '1130_통합통계 미보강수량 리스트' 중 지도에 올리지 않는 두 묶음.
+//   묶음 1 = 우리가 완료했는데 KDN 통합통계에 안 올라옴(LP 0 / 기록 없음) — 11/30 이전 완료는 장애처리 요청 대상.
+//   묶음 2 = 25·26년 불가 기록이 있는 계기. 주소 없음·관할 밖 = 미보강 대상인데 지도에 못 올린 계기.
+//   데이터 = data/mibogang-admin.json(enc 암호문, scripts/build_mibogang_data.py). 읽기만 한다.
+const TABS = [
+    { key: 'g1', label: '완료했는데 안 올라옴', cols: ['계기번호', '계기번호_전', '주소', '구', 'LP칸', '완료일', '완료근거', '11/30 이전 완료', 'awms등록', '지도리스트', '출처'], flag: r => r['11/30 이전 완료'] === 'O' },
+    { key: 'g2', label: '25·26년 불가 기록', cols: ['계기번호', '계기번호_전', '주소', '구', 'LP칸', '출처', '지도리스트'] },
+    { key: 'noaddr', label: '주소 없음·관할 밖', cols: ['계기번호', '계기번호_전', '주소', '구', 'LP칸', '사유', '묶음', '출처'] },
+];
+let DATA = null, cur = TABS[0], sortCol = null, sortDir = 1;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function lpGroup(v) {
+    const s = String(v || '');
+    if (s === 'LP 0' || s === 'LP 기록 없음') return s;
+    return s ? '불가 사유' : '';
+}
+function rowsOf(t) { return (DATA && DATA[t.key]) || []; }
+function filtered() {
+    const gu = $('f-gu').value, lp = $('f-lp').value, q = $('f-q').value.trim(), old = $('f-old').checked;
+    let rs = rowsOf(cur).filter(r => (!gu || r.구 === gu)
+        && (!lp || r.LP칸 === lp || lpGroup(r.LP칸) === lp)
+        && (!old || cur.key !== 'g1' || r['11/30 이전 완료'] === 'O')
+        && (!q || String(r.계기번호).includes(q) || String(r.계기번호_전).includes(q) || String(r.주소).includes(q)));
+    if (sortCol) rs = rs.slice().sort((a, b) => String(a[sortCol] || '').localeCompare(String(b[sortCol] || ''), 'ko') * sortDir);
+    return rs;
+}
+function fillFilters() {
+    const rs = rowsOf(cur);
+    const gus = [...new Set(rs.map(r => r.구).filter(Boolean))].sort();
+    $('f-gu').innerHTML = '<option value="">전체</option>' + gus.map(g => `<option>${esc(g)}</option>`).join('');
+    const lpc = {};
+    rs.forEach(r => { lpc[r.LP칸] = (lpc[r.LP칸] || 0) + 1; });
+    const fixed = ['LP 0', 'LP 기록 없음', '불가 사유'].filter(k => k !== '불가 사유' ? lpc[k] : rs.some(r => lpGroup(r.LP칸) === k));
+    const reasons = Object.keys(lpc).filter(k => lpGroup(k) === '불가 사유').sort((a, b) => lpc[b] - lpc[a]);
+    $('f-lp').innerHTML = '<option value="">전체</option>' + fixed.map(k => `<option>${esc(k)}</option>`).join('')
+        + reasons.map(k => `<option value="${esc(k)}">  ${esc(k)} (${lpc[k]})</option>`).join('');
+    $('f-old-wrap').style.display = cur.key === 'g1' ? '' : 'none';
+}
+function render() {
+    const rs = filtered();
+    $('thead').innerHTML = '<tr>' + cur.cols.map(c => `<th data-c="${esc(c)}" class="${sortCol === c ? 'sorted' : ''}" data-dir="${sortDir > 0 ? '오름' : '내림'}">${esc(c)}</th>`).join('') + '</tr>';
+    $('tbody').innerHTML = rs.slice(0, 3000).map(r => `<tr class="${cur.flag && cur.flag(r) ? 'flag' : ''}">`
+        + cur.cols.map(c => `<td class="${/계기번호/.test(c) ? 'mono' : ''}">${esc(r[c])}</td>`).join('') + '</tr>').join('');
+    $('count').textContent = `${rs.length.toLocaleString()} / ${rowsOf(cur).length.toLocaleString()}대` + (rs.length > 3000 ? ' (화면은 3,000줄까지 — 엑셀에는 전부)' : '');
+    document.querySelectorAll('#thead th').forEach(th => th.onclick = () => {
+        const c = th.dataset.c;
+        sortDir = sortCol === c ? -sortDir : 1;
+        sortCol = c;
+        render();
+    });
+}
+function renderTabs() {
+    $('tabs').innerHTML = TABS.map(t => `<button class="tab${t === cur ? ' on' : ''}" data-k="${t.key}">${esc(t.label)} ${rowsOf(t).length.toLocaleString()}</button>`).join('');
+    document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
+        cur = TABS.find(t => t.key === b.dataset.k);
+        sortCol = null; sortDir = 1; $('f-q').value = ''; $('f-old').checked = false;
+        renderTabs(); fillFilters(); render();
+    });
+}
+function downloadXlsx() {
+    const rs = filtered();
+    const aoa = [cur.cols].concat(rs.map(r => cur.cols.map(c => r[c] == null ? '' : String(r[c]))));
+    const name = `미보강_${cur.label.replace(/[^가-힣0-9A-Za-z]+/g, '_')}_${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })}`;
+    if (typeof XLSX !== 'undefined') {
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        ws['!cols'] = cur.cols.map(c => ({ wch: c === '주소' ? 40 : 14 }));
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, cur.label.slice(0, 30));
+        XLSX.writeFile(wb, name + '.xlsx');
+        return;
+    }
+    // 라이브러리를 못 받으면 CSV(엑셀이 바로 연다, 앞 0 유지 위해 ="..." 꼴)
+    const csv = '﻿' + aoa.map((row, i) => row.map(v => i && /^\d+$/.test(v) ? `="${v}"` : `"${v.replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = name + '.csv';
+    a.click();
+}
+(async function load() {
+    try {
+        const r = await fetch(amiDataUrl('./data/mibogang-admin.json'), { cache: 'no-cache' });
+        if (!r.ok) throw new Error('파일 응답 ' + r.status);
+        DATA = await amiResponseJson(r);
+    } catch (e) {
+        $('note').innerHTML = `<span class="err">불러오기 실패: ${esc(e.message || e)}</span>`;
+        return;
+    }
+    $('note').textContent = `기준: ${DATA.기준 || ''} · 지도 리스트로 올리지 않은 묶음입니다(읽기 전용). `
+        + '완료했는데 안 올라옴 = 우리 완료 기록이 있는데 LP 0 이거나 기록 없음 — 11/30 이전 완료(주황 줄)는 장애처리 요청 대상.';
+    ['f-gu', 'f-lp', 'f-old'].forEach(id => $(id).onchange = render);
+    $('f-q').oninput = render;
+    $('btn-xlsx').onclick = downloadXlsx;
+    renderTabs(); fillFilters(); render();
+})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</body>
+</html>
