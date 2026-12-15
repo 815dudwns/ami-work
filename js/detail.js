@@ -618,7 +618,7 @@ function showDetail(address, meters, addresses, statusKeys) {
 
     // 지도에서 직접 추가한 개소(js/add-site.js) — '추가함' 줄 + 계기 추가 + (만든 사람·관리자) 개소 삭제
     renderAddedSiteInfo(meters);
-    // 미보강 계열 — 주소 밑 '출처 X' 한 줄만(2026-12-15 영준님 "디테일에 출처만 남기랬잖아")
+    // 미보강 계열 출처 — 2026-12-16 영준님 "출처를 디테일로 내려": 머리 줄은 안 쓰고 계기 카드 상세 줄 앞에(mibogangSourceHtml)
     renderMibogangSource(meters);
 
     // 계기 목록 렌더링
@@ -627,27 +627,26 @@ function showDetail(address, meters, addresses, statusKeys) {
     document.getElementById('fullpage-overlay').classList.add('active');
 }
 
-// ── 미보강 출처 줄 (2026-12-15) ─────────────────────────────────────────────
-//   미보강·미보강(완료)·미보강(불가) 행이 다른 리스트에서 왔으면(원래리스트 칸) 주소 밑에 '출처 X' 한 줄.
-//   글자색 = 그 전 리스트 마커 색(css/marker.css). 섞인 개소는 '출처 미조치 3 · 미조치(lte) 1'.
-//   전 리스트가 없는 계기(받은 적 없는 영업 교체분 등)는 세지 않고, 하나도 없으면 줄을 안 그린다. 그 밖의 상세는 예전 그대로.
+// ── 미보강 출처 (2026-12-15, 2026-12-16 계기 카드로 내림) ─────────────────────────
+//   미보강·미보강(완료)·미보강(불가) 계기가 다른 리스트에서 왔으면(원래리스트 칸) 그 계기 카드 상세 줄 맨 앞에 '출처 X'.
+//   글자색 = 그 전 리스트 마커 색(css/marker.css). 두 리스트에서 왔으면 '출처 25년불가 · 미조치'.
+//   전 리스트가 없는 계기(받은 적 없는 영업 교체분 등)는 안 붙인다. 머리(주소 밑) 출처 줄은 2026-12-16 부터 안 그린다.
 const MIBOGANG_CATS = new Set(['미보강', '미보강완료', '미보강불가']);
 const MIBOGANG_SOURCE_COLOR = { '미조치': '#1e3a8a', '미조치(lte)': '#166534', '25미청구': '#ec4899', '25년불가': '#a78bfa',
                                 '합동': '#10b981', '한산교체': '#92400e' };
-function renderMibogangSource(meters) {
+/** 계기 하나의 '출처 X' 글자(HTML). 미보강 계열이 아니거나 전 리스트가 없으면 빈 문자열. */
+function mibogangSourceHtml(meter) {
+    if (!meter || !MIBOGANG_CATS.has(meter.category)) return '';
+    const os = String(meter.원래리스트 || '').split(' · ').map(x => x.trim()).filter(Boolean);
+    if (!os.length) return '';
+    return '출처 ' + os.map(o => `<span style="color:${MIBOGANG_SOURCE_COLOR[o] || 'inherit'};font-weight:700;">${escHtml(o)}</span>`).join(' · ');
+}
+/** 머리 출처 줄 — 2026-12-16 부터 숨기기만 한다(계기 카드로 내림). */
+function renderMibogangSource() {
     const line = document.getElementById('detail-origin-line');
     if (!line) return;
     line.style.display = 'none';
     line.innerHTML = '';
-    const cnt = new Map();
-    (meters || []).filter(m => m && MIBOGANG_CATS.has(m.category)).forEach(m =>
-        String(m.원래리스트 || '').split(' · ').map(x => x.trim()).filter(Boolean)
-            .forEach(o => cnt.set(o, (cnt.get(o) || 0) + 1)));
-    if (!cnt.size) return;
-    const many = cnt.size > 1;
-    line.innerHTML = '출처 ' + [...cnt.entries()].map(([o, n]) =>
-        `<span style="color:${MIBOGANG_SOURCE_COLOR[o] || 'inherit'};">${escHtml(o)}${many ? ' ' + n : ''}</span>`).join(' · ');
-    line.style.display = '';
 }
 
 // 지금 열린 개소가 지도에서 직접 추가한 개소면 그 자리 행(_addedSite)을 돌려준다.
@@ -1368,7 +1367,9 @@ function renderMetersList() {
         const subDetails = subParts.length ? `<div class="meter-sub-details">${subParts.join(' · ')}</div>` : '';
         // LP 7일치 표 — 값이 하나도 없으면 빈 문자열이라 아무것도 안 그린다.
         const lpTable = michungguLpTable(meter);
-        const details = detailParts.join(', ');
+        // 미보강 계열 — 상세 줄 맨 앞에 그 계기의 '출처 X'(2026-12-16)
+        const _src = mibogangSourceHtml(meter);
+        const details = (_src ? [_src, ...detailParts] : detailParts).join(', ');
 
         // 계기번호 4구간 색상 분리
         const no = meter.계기번호;
