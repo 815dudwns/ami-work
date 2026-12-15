@@ -1630,6 +1630,27 @@ def _archive_photos(jd, role, files: dict):
     return saved
 
 
+def _archive_evidence(jd, ev):
+    """아미큐 2.2.29 스캔 증거 사진(body.scanEvidence = {"mac"|"extMac"|"meter_<번호>": 흑백 JPEG b64})을 job 폴더에 파일로.
+    ★보관만 한다 — awms 로 가는 사진은 master/slaves 의 photos 뿐이고 이 값은 어디에도 싣지 않는다.
+    키는 영숫자·밑줄만 남겨 파일 이름으로 쓴다(경로 탈출 방지). 실패해도 전송엔 영향 0."""
+    if not jd or not isinstance(ev, dict) or not ev:
+        return
+    names = {}
+    for k, v in ev.items():
+        try:
+            key = re.sub(r"[^0-9A-Za-z_]", "", str(k))[:40] or "scan"
+            raw = base64.b64decode(str(v).split(",")[-1])
+            if len(raw) > 2_000_000:
+                continue
+            name = f"scan_{key}.jpg"
+            (jd / name).write_bytes(raw)
+            names[key] = name
+        except Exception:
+            pass
+    _archive_write(jd, patch={"scanEvidence": names})
+
+
 _archive_cleanup()   # 기동 시 보관기간(30일) 지난 전송 아카이브 정리
 
 
@@ -1856,6 +1877,7 @@ def _saveact_core(body, plan=None):
     arch = None
     try:
         arch = _archive_begin(body)   # ★큐/사진 30일 보관 — 전송 성공해도 지우지 않음
+        _archive_evidence(arch, body.get("scanEvidence"))   # 2.2.29 스캔 증거 사진 — 보관만(awms 전송 없음)
         # ★슬레이브 사진도 전송 전에 먼저 보관한다(영준님 2026-10-20). 마스터가 실패하면 슬레이브는
         #   건너뛰어 사진이 폰 큐에만 남았다 — 대표계기로 따로 올리려 해도 맥에서 꺼낼 수 없었다.
         for i, s in enumerate(body.get("slaves", [])):
