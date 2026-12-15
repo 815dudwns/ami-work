@@ -24,10 +24,10 @@
 .close-btn { width: 38px; height: 38px; border-radius: 50%; background: var(--c-ivory); border: 1px solid var(--c-line);
     color: var(--c-ink2); font-size: 20px; font-weight: 500; flex-shrink: 0; }
 /* 길찾기 — 주소 밑 한 줄, 3칸 같은 폭 알약, 마크 + 앱 이름. 색은 앱 색을 탁하게(시안 2번) */
-.overlay-address .map-app-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
-.overlay-address .map-app-btn { width: auto; height: 44px; border-radius: 999px; background: #fff; border: 1px solid var(--c-line);
-    gap: 7px; font-size: 13.5px; font-weight: 600; color: var(--c-ink); font-family: inherit; }
-.map-app-btn .nb-mark { width: 20px; height: 20px; border-radius: 50%; font-size: 10.5px; font-weight: 800; }
+.overlay-address .map-app-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }   /* 2026-12-16 줄임(사이 8->6, 위 14->10) */
+.overlay-address .map-app-btn { width: auto; height: 36px; border-radius: 999px; background: #fff; border: 1px solid var(--c-line);
+    gap: 6px; font-size: 12px; font-weight: 600; color: var(--c-ink); font-family: inherit; }
+.map-app-btn .nb-mark { width: 18px; height: 18px; border-radius: 50%; font-size: 10px; font-weight: 800; }   /* 2026-12-16 20->18px */
 .map-app-btn#tmap-btn  .nb-mark { background: var(--c-nav-t); }
 .map-app-btn#naver-btn .nb-mark { background: var(--c-nav-n); }
 .map-app-btn#kakao-btn .nb-mark { background: var(--c-nav-k); color: var(--c-nav-k-ink); }
