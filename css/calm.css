@@ -32,7 +32,7 @@
 .map-app-btn#naver-btn .nb-mark { background: var(--c-nav-n); }
 .map-app-btn#kakao-btn .nb-mark { background: var(--c-nav-k); color: var(--c-nav-k-ink); }
 .worker-info { padding: 8px 20px 0; color: var(--c-ink2); }
-.overlay-actions { background: transparent; border: none; padding: 14px 12px 0; gap: 10px; }
+.overlay-actions { background: transparent; border: none; padding: 14px 12px 0; gap: 8px; }   /* 칸 사이 10->8px(2026-12-16) */
 .action-btn { height: 50px; border-radius: 999px; background: #fff; font-size: 15.5px; font-weight: 700; border-width: 1.5px; }
 .action-btn.complete { border-color: var(--c-sage); color: var(--c-sage-d); }
 .action-btn.complete.active { background: var(--c-sage); border-color: var(--c-sage); color: #fff; box-shadow: 0 6px 14px rgba(107,127,110,.35); }
@@ -42,10 +42,10 @@
 .action-btn.hold.active { background: var(--c-hold); border-color: var(--c-hold); color: #fff; }
 .action-btn.fail { border-color: var(--c-fail); color: var(--c-fail); }
 .action-btn.fail.active { background: var(--c-fail); border-color: var(--c-fail); color: #fff; }
-.fail-reason, .meter-search { height: 46px; border-radius: 999px; border: 1px solid var(--c-line); background: #fff; padding: 0 18px;
-    font-size: 14px; color: var(--c-ink); }
+.fail-reason, .meter-search { height: 38px; border-radius: 999px; border: 1px solid var(--c-line); background: #fff; padding: 0 14px;
+    font-size: 13px; color: var(--c-ink); }   /* 2026-12-16 영준님 "텍스트박스도 크기 줄여" 46->38px·14->13px·안쪽 18->14px */
 .fail-reason:focus, .meter-search:focus { outline: none; border-color: var(--c-sage); }
-.search-reset-btn { width: 46px; height: 46px; padding: 0; border-radius: 50%; border: 1px solid var(--c-line); background: var(--c-ivory); color: var(--c-ink2); }
+.search-reset-btn { width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 1px solid var(--c-line); background: var(--c-ivory); color: var(--c-ink2); }
 .rework-notice { margin: 10px 12px 0; border-radius: 18px; border: none; background: var(--c-fail-bg); color: var(--c-fail); }
 .added-site-info { margin: 10px 12px 0; border-radius: 18px; border: none; background: var(--c-mist); color: var(--c-sage-d); }
 .common-pole { margin: 12px 12px 0; padding: 11px 16px; border-radius: 18px; border: none; background: var(--c-mist); color: var(--c-sage-d); }
@@ -64,7 +64,7 @@
 .meter-fail-btn:hover { background: var(--c-fail-bg); }
 .meter-fail-btn.active, .meter-fail-btn.active:hover { background: var(--c-fail); border-color: var(--c-fail); color: #fff; }
 .meter-item-failed { background: var(--c-fail-bg) !important; border: none !important; opacity: 1; }
-.meter-fail-input { height: 40px; border-radius: 999px; border: 1px solid var(--c-line); padding: 0 14px; font-size: 13px; color: var(--c-ink); }
+.meter-fail-input { height: 38px; border-radius: 999px; border: 1px solid var(--c-line); padding: 0 14px; font-size: 13px; color: var(--c-ink); }
 .meter-fail-input:focus { border-color: var(--c-fail); }
 .copy-btn { color: var(--c-sand); }
 .copy-btn:hover { color: var(--c-ink2); }
