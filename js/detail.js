@@ -474,6 +474,7 @@ function showDetail(address, meters, addresses, statusKeys) {
         if (workStatus[currentStatusKey].state === 'complete') return;
         workStatus[currentStatusKey].reason = e.target.value;
         // ★보관은 persistStatus 로 맡긴다(IndexedDB + 디바운스). localStorage 직접 쓰기 금지(quota).
+        if (typeof markWsDirty === 'function') markWsDirty(currentStatusKey);
         persistStatus();
     };
     // blur/Enter — ★불가·보류이면서 사유가 실제로 바뀐 경우에만, **reason 필드만** 저장한다.
@@ -1537,7 +1538,63 @@ function updateSortBtnUI() {
 function closeDetail() {
     flushMeterFailReasons();   // 입력 중이던 불가 사유를 닫기 전에 보낸다
     document.getElementById('fullpage-overlay').classList.remove('active');
+    clearDetailResume();
 }
+
+// ── 상세 복원 안전망 (2026-12-15, 영준님 — 다른 앱 갔다 오면 처음부터 시작) ─────────────────
+//   안드로이드가 백그라운드의 앱을 죽이면 다시 켤 때 처음부터 뜬다(열어 둔 상세·입력 중 사유가 사라짐).
+//   앱이 뒤로 갈 때(visibilitychange hidden · pagehide) 열린 상세를 적어 두고, 살아서 돌아오면(visible) 지운다.
+//   죽었다 다시 켜졌으면 지도·작업 기록을 다 받은 뒤 DETAIL_RESUME_MS 안일 때만 같은 마커의 상세를 다시 연다.
+//   ★입력 중이던 불가·보류 사유와 계기별 불가 사유도 칸에 되돌린다. 보내기는 평소대로(칸에서 나갈 때·Enter) —
+//     열 때의 기준값(dataset.orig)을 그때 것으로 되돌려 두어, 고친 사유가 칸에서 나갈 때 그대로 전송된다.
+//   ★지금 화면(지사·구·리스트)에 그 마커가 없으면 열지 않는다(검색 임시 마커로 연 상세 포함). 서버 쓰기 0.
+const DETAIL_RESUME_KEY = 'ami_detail_resume' + (typeof WS_KEY_SUFFIX !== 'undefined' ? WS_KEY_SUFFIX : '');
+const DETAIL_RESUME_MS = 30 * 60 * 1000;
+function saveDetailResume() {
+    try {
+        const ov = document.getElementById('fullpage-overlay');
+        if (!ov || !ov.classList.contains('active') || !currentStatusKey) { clearDetailResume(); return; }
+        const fi = document.getElementById('fail-reason');
+        const mf = {};
+        document.querySelectorAll('.meter-fail-input[data-meter]').forEach(el => { mf[el.dataset.meter] = el.value; });
+        localStorage.setItem(DETAIL_RESUME_KEY, JSON.stringify({
+            key: currentStatusKey, keys: (currentStatusKeys || []).slice(0, 50),
+            reason: fi ? fi.value : '', reasonOrig: fi ? (fi.dataset.orig || '') : '', meterFail: mf, at: Date.now(),
+        }));
+    } catch (e) { /* 저장 못 하면 안전망만 없다 — 동작은 그대로 */ }
+}
+function clearDetailResume() {
+    try { localStorage.removeItem(DETAIL_RESUME_KEY); } catch (e) {}
+}
+/** 지도 첫 로드 끝(js/map.js initMap)에서 한 번 부른다. 열었으면 true. */
+function tryResumeDetail() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(DETAIL_RESUME_KEY) || 'null'); } catch (e) { s = null; }
+    clearDetailResume();
+    if (!s || !s.key || !(Date.now() - (s.at || 0) <= DETAIL_RESUME_MS)) return false;
+    const ov = document.getElementById('fullpage-overlay');
+    if (ov && ov.classList.contains('active')) return false;      // 이미 다른 상세가 열려 있다
+    const list = (typeof markers !== 'undefined' && Array.isArray(markers)) ? markers : [];
+    const m = list.find(x => (x.statusKeys || []).includes(s.key));
+    if (!m) return false;
+    showDetail(m.address, m.meters, m.addresses, m.statusKeys);
+    const fi = document.getElementById('fail-reason');
+    if (fi) {
+        if (typeof s.reason === 'string' && s.reason !== fi.value) fi.value = s.reason;
+        fi.dataset.orig = typeof s.reasonOrig === 'string' ? s.reasonOrig : (fi.dataset.orig || '');
+    }
+    Object.entries(s.meterFail || {}).forEach(([no, v]) => {
+        const el = document.querySelector(`.meter-fail-input[data-meter="${CSS.escape(no)}"]`);
+        if (el && typeof v === 'string' && v !== el.value) el.value = v;
+    });
+    console.log('[resume] 앱이 다시 켜져 열던 상세를 다시 열었다:', s.key);
+    return true;
+}
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') saveDetailResume();
+    else clearDetailResume();          // 살아서 돌아왔다 — 화면이 그대로라 필요 없다
+});
+window.addEventListener('pagehide', saveDetailResume);
 
 // 주소의 작업 상태 업데이트 후 마커 색상 갱신
 function updateStatus(state) {

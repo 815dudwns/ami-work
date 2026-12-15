@@ -266,6 +266,8 @@ async function initMap() {
     await initFirebase();
     markers.forEach(m => repaintMarker(m));
     if (typeof syncAddedSiteRows === 'function') syncAddedSiteRows();
+    // 강제 종료 뒤 다시 켜졌으면 30분 안일 때만 열던 상세를 다시 연다(js/detail.js 안전망, 2026-12-15)
+    if (typeof tryResumeDetail === 'function') { try { tryResumeDetail(); } catch (e) { console.warn('[resume] 실패(무시):', e); } }
     await _laterDone;
 }
 
@@ -1474,6 +1476,7 @@ const SEARCH_ADDR_PREFIX = '서울특별시 ';   // 인덱스는 이 앞머리�
 const SEARCH_NAME_OVERRIDE = { a: '실효계기' };
 let _searchIdx = null;       // 해석해 둔 인덱스
 let _searchIdxP = null;      // 받는 중인 약속
+let _searchIdxGen = 0;       // 해제할 때마다 올린다 — 해제 뒤에 도착한 응답은 붙잡지 않는다
 let _searchTarget = null;    // 지금 띄운 임시 마커 { overlay, ctx }
 
 function _searchFull(a) {
@@ -1485,6 +1488,7 @@ function loadSearchIndex() {
     if (_searchIdx) return Promise.resolve(_searchIdx);
     if (_searchIdxP) return _searchIdxP;
     const t0 = performance.now();
+    const gen = _searchIdxGen;
     _searchIdxP = fetch(amiDataUrl('./data/search-index.json'), { cache: 'no-cache' })
         .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return amiResponseJson(r); })
         .then(raw => {
@@ -1503,7 +1507,9 @@ function loadSearchIndex() {
             for (let i = 0, j = 0; i < n; i++, j += 3) {
                 meters[i] = raw.rows[j]; site[i] = raw.rows[j + 1]; slot[i] = raw.rows[j + 2];
             }
-            _searchIdx = { slots, jisa: raw.jisa, sites: raw.sites, meters, site, slot, n, gen: raw.gen };
+            const built = { slots, jisa: raw.jisa, sites: raw.sites, meters, site, slot, n, gen: raw.gen };
+            if (gen !== _searchIdxGen) return built;     // 그사이 창을 닫았다 — 이번 결과만 쓰고 붙잡지 않는다
+            _searchIdx = built;
             console.log('[search] 인덱스', n, '계기 ·', raw.sites.length, '개소 ·', Math.round(performance.now() - t0), 'ms');
             return _searchIdx;
         })
@@ -1533,6 +1539,20 @@ function hideSearchPanel() {
 function closeSearch() {
     hideSearchPanel();
     clearSearchTarget();
+    releaseSearchIndex();
+}
+
+// 검색 인덱스 놓기(2026-12-15 메모리) — 해석해 둔 인덱스가 힙 약 22MB 를 차지하고 세션 내내 남았다.
+//   검색 창을 닫고 임시 마커도 없을 때만 놓는다(임시 마커를 누르면 인덱스로 상세를 연다).
+//   다시 열면 다시 받는다 — HTTP 캐시가 같은 파일이면 304 로 끝나 전송은 거의 없고 해석만 다시 한다.
+function releaseSearchIndex() {
+    const overlay = document.getElementById('search-overlay');
+    if (_searchTarget || (overlay && overlay.classList.contains('active'))) return false;
+    if (!_searchIdx && !_searchIdxP) return false;
+    _searchIdx = null;
+    _searchIdxP = null;
+    _searchIdxGen++;
+    return true;
 }
 
 async function runSearch() {
@@ -1650,8 +1670,10 @@ async function gotoSearchResult(r) {
         return;
     }
     label = r.type === 'meter' ? r.primary : r.primary;
-    hideSearchPanel();
+    // ★옛 임시 마커를 먼저 지운다 — 창이 아직 열려 있어 검색 인덱스를 놓지 않는다(releaseSearchIndex, 2026-12-15).
+    //   거꾸로 하면 창이 닫힌 뒤 마커도 없어 인덱스가 놓이고, 아래 상세 열기가 인덱스 없이 돈다.
     clearSearchTarget();
+    hideSearchPanel();
     const latlng = new kakao.maps.LatLng(lat, lng);
     map.setLevel(1);
     map.setCenter(latlng);
@@ -1696,6 +1718,7 @@ function clearSearchTarget() {
     if (el) el.style.display = 'none';
     if (_searchPulseTimer) { clearTimeout(_searchPulseTimer); _searchPulseTimer = null; }
     if (_searchPulseOverlay) { _searchPulseOverlay.setMap(null); _searchPulseOverlay = null; }
+    releaseSearchIndex();      // 창이 이미 닫혀 있으면 인덱스도 놓는다(검색 표시 줄의 x)
 }
 
 // 같은 좌표(마커 단위) 판정 — loadMarkers 의 그룹 키와 같은 자릿수(6)

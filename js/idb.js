@@ -44,6 +44,36 @@
         } finally { db.close(); }
     }
 
+    // 여러 키를 한 트랜잭션으로 — 전부 쓰이거나 하나도 안 쓰인다(2026-12-15 workStatus 미러 본체+패치)
+    async function idbSetMany(entries) {
+        const db = await openDB();
+        try {
+            return await new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE, 'readwrite');
+                const st = tx.objectStore(STORE);
+                entries.forEach(([k, v]) => st.put(v, k));
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error || new Error('IDB set 실패'));
+                tx.onabort = () => reject(tx.error || new Error('IDB set abort(용량초과?)'));
+            });
+        } finally { db.close(); }
+    }
+    async function idbGetMany(keys) {
+        const db = await openDB();
+        try {
+            return await new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE, 'readonly');
+                const st = tx.objectStore(STORE);
+                const out = new Array(keys.length);
+                keys.forEach((k, i) => { const r = st.get(k); r.onsuccess = () => { out[i] = r.result; }; });
+                tx.oncomplete = () => resolve(out);
+                tx.onerror = () => reject(tx.error || new Error('IDB get 실패'));
+            });
+        } finally { db.close(); }
+    }
+
     window.idbGet = idbGet;
     window.idbSet = idbSet;
+    window.idbSetMany = idbSetMany;
+    window.idbGetMany = idbGetMany;
 })();

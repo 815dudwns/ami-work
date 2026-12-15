@@ -8,6 +8,41 @@ const WS_IDB_KEY = 'ami_work_status_v2' + WS_KEY_SUFFIX;           // 미러 본
 const WS_SYNCAT_KEY = 'ami_work_status_syncAt' + WS_KEY_SUFFIX;    // 마지막으로 받은 syncAt
 const WS_SCHEMA_VERSION = 2;                                       // 구조가 바뀌면 올린다 -> 전량 재수신
 const WS_SCHEMA_KEY = 'ami_work_status_schema' + WS_KEY_SUFFIX;
+// 미러 패치(2026-12-15) — 마지막 통째 저장 이후 바뀐 키만 { 상태키: 레코드 | null(지움) }.
+//   ★왜: 예전엔 한 건만 바뀌어도 미러 전체(작업 기록 4.6만 키, 원문 11.6MB)를 복제해 IndexedDB 에 다시 썼다.
+//     앱이 뒤로 갈 때(visibilitychange hidden)도 그랬다 — 안드로이드가 백그라운드 앱을 죽이는 바로 그 순간이다.
+//     이제 평소엔 패치만 쓰고(작다), 패치가 WS_PATCH_COMPACT 키를 넘거나 객체를 통째로 바꿨을 때만 본체를 다시 쓴다.
+//   ★본체를 쓸 때는 같은 트랜잭션에서 패치를 비운다 — 옛 패치가 새 본체를 덮는 일이 없다.
+//   ★옛 미러(패치 칸 없음)는 그대로 읽힌다. 읽을 때 본체에 패치를 덮어 하나로 돌려준다.
+const WS_IDB_PATCH_KEY = 'ami_work_status_v2_patch' + WS_KEY_SUFFIX;
+const WS_PATCH_COMPACT = 3000;
+
+/** 미러 읽기 -> { ws: 본체+패치 합친 것 | null, patch: 패치(그대로) }. 본체가 없으면 패치도 버린다. */
+async function wsMirrorLoad() {
+    let base = null, patch = null;
+    if (typeof idbGetMany === 'function') {
+        [base, patch] = await idbGetMany([WS_IDB_KEY, WS_IDB_PATCH_KEY]);
+    } else if (typeof idbGet === 'function') {
+        base = await idbGet(WS_IDB_KEY);
+        patch = await idbGet(WS_IDB_PATCH_KEY);
+    }
+    if (!base || typeof base !== 'object') return { ws: null, patch: {} };
+    const p = (patch && typeof patch === 'object') ? patch : {};
+    for (const k in p) {
+        if (p[k] === null) delete base[k]; else base[k] = p[k];
+    }
+    return { ws: base, patch: p };
+}
+/** 본체 통째 저장 + 패치 비우기(한 트랜잭션). */
+async function wsMirrorSaveFull(ws) {
+    if (typeof idbSetMany === 'function') return idbSetMany([[WS_IDB_KEY, ws], [WS_IDB_PATCH_KEY, {}]]);
+    await idbSet(WS_IDB_KEY, ws);
+    return idbSet(WS_IDB_PATCH_KEY, {});
+}
+/** 패치만 저장. */
+async function wsMirrorSavePatch(patch) {
+    return idbSet(WS_IDB_PATCH_KEY, patch);
+}
 
 // ── 키 인코딩/디코딩 ─────────────────────────────────────────
 // Firebase 키 금지 문자: . # $ [ ] /
@@ -93,7 +128,7 @@ async function loadWorkStatusMirrorDelta(db, persist) {
     let mirror = null, from = 0, schema = 0;
     try {
         if (typeof idbGet === 'function') {
-            mirror = await idbGet(WS_IDB_KEY);
+            mirror = (await wsMirrorLoad()).ws;     // 본체 + 패치(2026-12-15)
             from = (await idbGet(WS_SYNCAT_KEY)) || 0;
             schema = (await idbGet(WS_SCHEMA_KEY)) || 0;
         }
@@ -123,7 +158,7 @@ async function loadWorkStatusMirrorDelta(db, persist) {
         try { queued = (JSON.parse(localStorage.getItem(typeof EVENTS_KEY !== 'undefined' ? EVENTS_KEY : 'ami_event_queue') || '[]') || []).length; } catch (e) { queued = 1; }
         if (!queued && (mode === 'full' || records > 0)) {
             try {
-                await idbSet(WS_IDB_KEY, ws);
+                await wsMirrorSaveFull(ws);           // 본체 + 패치 비우기(한 트랜잭션)
                 await idbSet(WS_SYNCAT_KEY, maxSync);
                 await idbSet(WS_SCHEMA_KEY, WS_SCHEMA_VERSION);
             } catch (e) { console.warn('[ws-format] 미러 저장 실패(무시):', e && e.message); }

@@ -15,10 +15,11 @@
  * 실행: node scripts/test_merge_semantics.js   (저장소 루트에서)
  */
 const fs=require('fs'), vm=require('vm'), path=require('path');
-const src=fs.readFileSync(path.join(__dirname,'..','js','firebase.js'),'utf8');
+// ws-format.js 를 먼저(buildOneFromFirebase·encodeKey 가 2026-11-08 그리로 옮겨 갔다)
+const src=fs.readFileSync(path.join(__dirname,'..','js','ws-format.js'),'utf8')+'\n;'+fs.readFileSync(path.join(__dirname,'..','js','firebase.js'),'utf8');
 const ctx={console:{log(){},warn(){}}, localStorage:{getItem:()=>null,setItem(){},removeItem(){}},
            document:{addEventListener(){},getElementById:()=>null}, window:{addEventListener(){}},
-           STORAGE_KEY:'ami_work_status', CHECKED_KEY:'ami_checked_meters', EVENTS_KEY:'ami_events',
+           STORAGE_KEY:'ami_work_status', CHECKED_KEY:'ami_checked_meters', EVENTS_KEY:'ami_events', WS_KEY_SUFFIX:'',
            firebase:{apps:[],initializeApp(){},database(){}}, setTimeout, clearTimeout, Date, JSON};
 vm.createContext(ctx);
 vm.runInContext(src, ctx);

@@ -327,9 +327,12 @@ async function loadStatusStored() {
     // 1순위 IndexedDB
     try {
         if (typeof idbGet === 'function') {
-            const v = await idbGet(WS_IDB_KEY);
+            // 본체 + 패치(2026-12-15, js/ws-format.js wsMirrorLoad). 옛 미러(패치 없음)도 그대로 읽힌다.
+            const { ws: v, patch } = await wsMirrorLoad();
             if (v && typeof v === 'object' && Object.keys(v).length) {
-                console.log('[Local] IndexedDB 로드, 주소수:', Object.keys(v).length);
+                console.log('[Local] IndexedDB 로드, 주소수:', Object.keys(v).length, '· 패치', Object.keys(patch).length);
+                _wsPatch = { ...patch };
+                _wsSavedRef = v;          // 이 객체가 저장된 본체다 — 통째로 바뀌면 다음 저장은 통째
                 return v;
             }
         }
@@ -342,7 +345,7 @@ async function loadStatusStored() {
         if (old && Object.keys(old).length) {
             console.log('[Local] localStorage 에서 이전, 주소수:', Object.keys(old).length);
             try {
-                if (typeof idbSet === 'function') await idbSet(WS_IDB_KEY, old);
+                if (typeof idbSet === 'function') await wsMirrorSaveFull(old);
                 // ★옮긴 뒤에만 지운다. 지우기 전에 실패하면 데이터가 사라진다.
                 localStorage.removeItem(STORAGE_KEY);
                 console.log('[Local] 이전 완료 — localStorage 자리 반환(약 4.3M자)');
@@ -360,16 +363,39 @@ async function loadStatusStored() {
 // 저장은 단일 경로로 모은다 — 예전엔 8군데서 제각기 localStorage 에 썼다.
 let _persistTimer = null;
 let _persistDirty = false;
+// ★2026-12-15 바뀐 키만 저장(js/ws-format.js WS_IDB_PATCH_KEY 설명). 레코드를 바꾸는 곳은 markWsDirty(키) 를 부른다.
+//   표시된 키가 없는데 저장을 부르면(어디서 바꿨는지 모름) 안전하게 통째 저장한다.
+//   workStatus 객체 자체를 갈아 끼우면(전량 수신 등) _wsSavedRef 와 달라져 역시 통째 저장한다.
+let _wsDirtyKeys = new Set();
+let _wsPatch = {};            // 지금 IndexedDB 에 있는 패치와 같은 내용(쓸 때 이것을 통째로 쓴다 — 작다)
+let _wsSavedRef = null;       // 마지막으로 본체를 저장(또는 읽은) workStatus 객체
+function markWsDirty(key) {
+    if (key === undefined || key === null) return;
+    if (Array.isArray(key) || key instanceof Set) key.forEach(k => _wsDirtyKeys.add(k));
+    else _wsDirtyKeys.add(key);
+}
 
 async function persistStatusNow() {
     _persistDirty = false;
+    const keys = _wsDirtyKeys;
+    _wsDirtyKeys = new Set();
     try {
         if (typeof idbSet === 'function') {
-            await idbSet(WS_IDB_KEY, workStatus);
+            const full = !keys.size || workStatus !== _wsSavedRef
+                || Object.keys(_wsPatch).length + keys.size > WS_PATCH_COMPACT;
+            if (full) {
+                await wsMirrorSaveFull(workStatus);
+                _wsPatch = {};
+                _wsSavedRef = workStatus;
+            } else {
+                keys.forEach(k => { _wsPatch[k] = (workStatus[k] === undefined) ? null : workStatus[k]; });
+                await wsMirrorSavePatch(_wsPatch);
+            }
             return true;
         }
     } catch (e) {
         console.warn('[persist] IndexedDB 저장 실패:', e.message);
+        _wsSavedRef = null;       // 무엇이 남았는지 모른다 — 다음 저장은 통째
     }
     // IDB 를 못 쓰는 환경 — 옛 경로로라도 남긴다(용량 초과면 조용히 포기)
     try {
@@ -457,6 +483,7 @@ function mergeLocalCheckBackup() {
         workStatus[addr].checkedMeters = Object.entries(mc)
             .filter(([, v]) => v && v.checked)
             .map(([m]) => decodeKey(m));
+        markWsDirty(addr);
     });
     if (injected) console.log('[check] 로컬 백업에서 주입한 체크:', injected, '건');
 }
@@ -480,6 +507,7 @@ function saveStateEvent(address, state, reason, updatedBy, updatedByName) {
     }
     // localStorage 미러 — 저장공간(quota) 초과해도 앱 동작/전송을 막지 않는다.
     //   (미러는 즉시표시용일 뿐, 권위는 Firebase. quota여도 아래 직접 전송으로 서버 반영 보장.)
+    markWsDirty(address);
     persistStatus(0);   // 작업자가 누른 것 — 지체 없이 저장한다
 
     const ev = {
@@ -524,6 +552,7 @@ function saveCheckEvent(address, meter, checked) {
     if (!workStatus[address].meterChecks) workStatus[address].meterChecks = {};
     workStatus[address].meterChecks[encodeKey(meter)] = { checked, ts: _ts };
     // 미러 — quota 초과해도 막지 않음(권위는 Firebase)
+    markWsDirty(address);
     persistStatus(0);
 
     // ★완료와 같은 처리로 모은다(2026-08-19). 전엔 체크만 별도 폴백이라 실패 처리가 갈렸고,
@@ -572,6 +601,7 @@ function saveCheckEvent(address, meter, checked) {
 function saveReasonEvent(address, reason) {
     if (!workStatus[address]) return;
     workStatus[address].reason = reason || '';
+    markWsDirty(address);
     persistStatus(0);
     const _ts = Date.now();
     const ev = { type: 'reason', address, reason: reason || '', ts: _ts };
@@ -593,6 +623,7 @@ function saveMeterFailEvent(address, meter, failed, reason) {
     if (!st.failedMeters) st.failedMeters = {};
     if (failed) st.failedMeters[meter] = reason || '';
     else delete st.failedMeters[meter];
+    markWsDirty(address);
     persistStatus(0);
 
     const _ts = Date.now();
@@ -633,6 +664,7 @@ async function saveAddedMeter(address, meterId, extra) {
     if (!workStatus[address].added_meters) workStatus[address].added_meters = {};
     workStatus[address].added_meters[meterId] = data;
     // localStorage 즉시 반영 — 재진입/앱 재시작 시 사라지지 않게 (Firebase set 직후 바로 미러)
+    markWsDirty(address);
     persistStatus(0);
     return data;
 }
@@ -662,6 +694,7 @@ async function saveAddedSite(key, site, meterId) {
         if (!workStatus[key].added_meters) workStatus[key].added_meters = {};
         workStatus[key].added_meters[meterId] = meter;
     }
+    markWsDirty(key);
     persistStatus(0);
 }
 
@@ -673,6 +706,7 @@ async function markAddedSiteDeleted(key) {
     const del = { by: session ? session.id : '', byName: session ? session.name : '', at: Date.now() };
     await statusRef.child(encodeKey(key)).update(withSyncAt({ 'site/deleted': del }));
     if (workStatus[key] && workStatus[key].site) workStatus[key].site = { ...workStatus[key].site, deleted: del };
+    markWsDirty(key);
     persistStatus(0);
 }
 
@@ -685,6 +719,7 @@ async function removeAddedMeter(address, meterId) {
     if (workStatus[address] && workStatus[address].added_meters) {
         delete workStatus[address].added_meters[meterId];
     }
+    markWsDirty(address);
     persistStatus(0);
 }
 
@@ -705,6 +740,7 @@ function refreshPendingAddrs() {
 // ── 증분 리스너용 단일 주소 머지 ─────────────────────────────
 // addr: 디코딩된 주소 키, rawVal: Firebase snap.val() 원본
 function mergeOneAddress(addr, rawVal) {
+    markWsDirty(addr);            // 미러 패치(2026-12-15) — 이 키는 바뀔 수 있다
     const fb    = buildOneFromFirebase(rawVal);
     const local = workStatus[addr];
     // 추가 개소(site)가 걸린 레코드가 바뀌면 지도의 '추가' 행을 다시 만든다(js/add-site.js, 묶어서 1회)
@@ -1027,7 +1063,7 @@ async function auditDeletions(force) {
         const ghosts = Object.keys(workStatus).filter(a => !alive.has(a));
         if (ghosts.length) {
             if (ghosts.some(a => workStatus[a] && workStatus[a].site) && typeof scheduleAddedSiteSync === 'function') scheduleAddedSiteSync();
-            ghosts.forEach(a => { delete workStatus[a]; });
+            ghosts.forEach(a => { delete workStatus[a]; markWsDirty(a); });
             console.log('[Delta] 서버에 없는 로컬 레코드 정리:', ghosts.length, '건');
             persistStatus(0);
             if (typeof refreshAllMarkers === 'function') refreshAllMarkers();
@@ -1073,7 +1109,7 @@ async function sanitizeStoredMirror() {
         ['previousCompleteAt', 'previousCompleteBy', 'previousCompleteByName'].forEach(f => {
             if (r[f]) { r[f] = ''; hit = true; }
         });
-        if (hit) cleaned++;
+        if (hit) { cleaned++; markWsDirty(a); }
     });
 
     if (cleaned) {
@@ -1099,7 +1135,7 @@ async function forceFullResync() {
     try { showSyncProgress('작업상태를 처음부터 다시 받는 중…'); } catch (e) {}
     try {
         if (typeof idbSet === 'function') {
-            await idbSet(WS_IDB_KEY, {});     // 미러를 비운다 — 이것이 빠져 있었다
+            await wsMirrorSaveFull({});       // 미러를 비운다(본체 + 패치 — 2026-12-15) — 이것이 빠져 있었다
             await idbSet(WS_SYNCAT_KEY, 0);
             await idbSet(WS_SCHEMA_KEY, 0);
         }
@@ -1174,6 +1210,7 @@ function attachStatusListeners() {
         const addr = decodeKey(snap.key);
         if (workStatus[addr] && workStatus[addr].site && typeof scheduleAddedSiteSync === 'function') scheduleAddedSiteSync();
         delete workStatus[addr];
+        markWsDirty(addr);
         if (_initialLoadDone) {
             persistAll();
             if (typeof refreshAllMarkers === 'function') refreshAllMarkers();
