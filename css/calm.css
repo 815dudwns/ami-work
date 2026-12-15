@@ -18,19 +18,16 @@
 .overlay-header { margin: 8px 12px 0; padding: 18px 18px 16px; background: var(--c-card); border: none;
     border-radius: 24px; box-shadow: 0 1px 0 rgba(255,255,255,.8) inset, var(--c-shadow-hd); }
 .overlay-address { min-width: 0; }
-.overlay-address h3 { font-size: 17px; line-height: 1.35; letter-spacing: -.3px; color: var(--c-ink); }   /* 2026-12-16 20 -> 17px */
-.overlay-address p { color: var(--c-ink2); font-size: 12px; }   /* 도로명·지번 줄 12px(출처 줄은 .detail-list-line 그대로) */
+.overlay-address h3 { font-size: 20px; line-height: 1.35; letter-spacing: -.3px; color: var(--c-ink); }
+.overlay-address p { color: var(--c-ink2); }
 .addr-tag { color: var(--c-sage-d); background: var(--c-mist); border-radius: 999px; padding: 1px 8px; }
 .close-btn { width: 38px; height: 38px; border-radius: 50%; background: var(--c-ivory); border: 1px solid var(--c-line);
     color: var(--c-ink2); font-size: 20px; font-weight: 500; flex-shrink: 0; }
-/* 길찾기 — 2026-12-16(영준님 "네비 아이콘을 세로, 글자 없애고 아이콘만", "엑스 밑에 말고 옆에"):
-   머리 = [주소 flex 1] [T·N·K 세로 칸 — 마크만 40px, 사이 6px] [×], T·N·K 칸 위끝을 × 와 맞춤. 색 = 앱 색을 탁하게 그대로, aria-label 그대로 */
-.header-buttons { flex-direction: row; align-items: flex-start; gap: 8px; flex-shrink: 0; margin-left: 10px; }
-.header-buttons .close-btn { width: 40px; height: 40px; }
-.header-buttons .map-app-btns { display: flex; flex-direction: column; gap: 6px; margin: 0; }
-.header-buttons .map-app-btn { width: 40px; height: 40px; padding: 0; border-radius: 50%; background: #fff; border: 1px solid var(--c-line); }
-.map-app-btn .nb-txt { display: none; }
-.map-app-btn .nb-mark { width: 22px; height: 22px; border-radius: 50%; font-size: 11px; font-weight: 800; }
+/* 길찾기 — 주소 밑 한 줄, 3칸 같은 폭 알약, 마크 + 앱 이름. 색은 앱 색을 탁하게(시안 2번) */
+.overlay-address .map-app-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+.overlay-address .map-app-btn { width: auto; height: 44px; border-radius: 999px; background: #fff; border: 1px solid var(--c-line);
+    gap: 7px; font-size: 13.5px; font-weight: 600; color: var(--c-ink); font-family: inherit; }
+.map-app-btn .nb-mark { width: 20px; height: 20px; border-radius: 50%; font-size: 10.5px; font-weight: 800; }
 .map-app-btn#tmap-btn  .nb-mark { background: var(--c-nav-t); }
 .map-app-btn#naver-btn .nb-mark { background: var(--c-nav-n); }
 .map-app-btn#kakao-btn .nb-mark { background: var(--c-nav-k); color: var(--c-nav-k-ink); }

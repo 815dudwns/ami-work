@@ -8,7 +8,7 @@
     <meta http-equiv="Expires" content="0">
     <title>AMI 작업 지도</title>
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#F4EFE8">
+    <meta name="theme-color" content="#0C9266">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -19,11 +19,11 @@
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-    <link rel="stylesheet" href="css/common.css?v=20261216a">
-    <link rel="stylesheet" href="css/marker.css?v=20261216a">
-    <link rel="stylesheet" href="css/panel.css?v=20261216a">
+    <link rel="stylesheet" href="css/common.css?v=20261215e">
+    <link rel="stylesheet" href="css/marker.css?v=20261215e">
+    <link rel="stylesheet" href="css/panel.css?v=20261215e">
     <!-- CALM 톤(2026-12-15) — 색·모양만. 되돌리기 = 이 줄 빼기 -->
-    <link rel="stylesheet" href="css/calm.css?v=20261216a">
+    <link rel="stylesheet" href="css/calm.css?v=20261215e">
 </head>
 <body>
     <div id="map"></div>
@@ -165,7 +165,7 @@
             <span class="am-txt">로그아웃</span>
         </button>
 
-        <div class="am-version">v20261216.1</div>
+        <div class="am-version">v20261215.5</div>
     </div>
 
     <!-- 검색 모달 -->
@@ -194,16 +194,15 @@
                 <p id="detail-road-address"></p>
                 <p id="detail-list-line" class="detail-list-line" style="display:none;"></p>
                 <p id="detail-origin-line" class="detail-list-line" style="display:none;"></p><!-- 미보강 출처 한 줄(js/detail.js renderMibogangSource) -->
-            </div>
-            <div class="header-buttons">
-                <!-- 길찾기 — 2026-12-16 × 왼쪽 옆 세로 칸(T·N·K 마크만 — 글자는 css 로 숨김), 위끝을 × 와 맞춤. 같은 id·같은 동작 -->
+                <!-- 길찾기 — CALM 톤(2026-12-15)에서 주소 밑 한 줄로(같은 id·같은 동작, 앱 이름 글자만 더함) -->
                 <div class="map-app-btns">
                     <button class="map-app-btn" id="tmap-btn" aria-label="티맵 길찾기"><span class="nb-mark">T</span><span class="nb-txt">티맵</span></button>
                     <button class="map-app-btn" id="naver-btn" aria-label="네이버 길찾기"><span class="nb-mark">N</span><span class="nb-txt">네이버</span></button>
                     <button class="map-app-btn" id="kakao-btn" aria-label="카카오 길찾기"><span class="nb-mark">K</span><span class="nb-txt">카카오</span></button>
                 </div>
+            </div>
+            <div class="header-buttons">
                 <button class="close-btn" onclick="closeDetail()">×</button>
-
             </div>
         </div>
         <!-- 작업자 정보 (기능 4): 지도앱 버튼 아래, pending이거나 정보 없으면 숨김 -->
@@ -325,9 +324,9 @@
         </div>
     </div>
 
-    <script src="js/fb-config.js?v=20261216a"></script>
-    <script src="js/secure-data.js?v=20261216a"></script>
-    <script src="js/auth.js?v=20261216a"></script>
+    <script src="js/fb-config.js?v=20261215e"></script>
+    <script src="js/secure-data.js?v=20261215e"></script>
+    <script src="js/auth.js?v=20261215e"></script>
     <script>
         // 로그인 체크 — 미인증이면 login.html로 이동
         authRequire();
@@ -353,26 +352,26 @@
             }
         })();
     </script>
-    <script src="js/config.js?v=20261216a"></script>
-    <script src="js/utils.js?v=20261216a"></script>
+    <script src="js/config.js?v=20261215e"></script>
+    <script src="js/utils.js?v=20261215e"></script>
     <!-- datasets.js 먼저 — status-key.js 가 레지스트리로 네임스페이스·키 카테고리를 만든다(2026-11-10) -->
-    <script src="js/datasets.js?v=20261216a"></script>
-    <script src="js/status-key.js?v=20261216a"></script>
-    <script src="js/ws-format.js?v=20261216a"></script>
-    <script src="js/firebase.js?v=20261216a"></script>
-    <script src="js/awms-parseValue.js?v=20261216a"></script>
-    <script src="js/qr-scanner.js?v=20261216a"></script>
-    <script src="js/recall.js?v=20261216a"></script>
-    <script src="js/detail.js?v=20261216a"></script>
-    <script src="js/idb.js?v=20261216a"></script>
-    <script src="js/local-ws-override.js?v=20261216a"></script>
-    <script src="js/add-site.js?v=20261216a"></script>
-    <script src="js/hd-units.js?v=20261216a"></script>
-    <script src="js/map.js?v=20261216a"></script>
-    <script src="js/search-qr.js?v=20261216a"></script>
-    <script src="js/app-version.js?v=20261216a"></script>
-    <script src="js/notice.js?v=20261216a"></script>
-    <script src="js/stats-overlay.js?v=20261216a"></script>
+    <script src="js/datasets.js?v=20261215e"></script>
+    <script src="js/status-key.js?v=20261215e"></script>
+    <script src="js/ws-format.js?v=20261215e"></script>
+    <script src="js/firebase.js?v=20261215e"></script>
+    <script src="js/awms-parseValue.js?v=20261215e"></script>
+    <script src="js/qr-scanner.js?v=20261215e"></script>
+    <script src="js/recall.js?v=20261215e"></script>
+    <script src="js/detail.js?v=20261215e"></script>
+    <script src="js/idb.js?v=20261215e"></script>
+    <script src="js/local-ws-override.js?v=20261215e"></script>
+    <script src="js/add-site.js?v=20261215e"></script>
+    <script src="js/hd-units.js?v=20261215e"></script>
+    <script src="js/map.js?v=20261215e"></script>
+    <script src="js/search-qr.js?v=20261215e"></script>
+    <script src="js/app-version.js?v=20261215e"></script>
+    <script src="js/notice.js?v=20261215e"></script>
+    <script src="js/stats-overlay.js?v=20261215e"></script>
     <script>
         // 앱 메뉴 토글
         (function () {
