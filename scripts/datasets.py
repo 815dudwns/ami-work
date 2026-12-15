@@ -28,6 +28,11 @@ DATASETS = [
     # 미보강(2026-12-15) — 공개 리스트. 생성 scripts/build_mibogang_data.py, 원래 리스트에서 떼기 scripts/mibogang_moved.py
     {"code": "b", "fileByJisa": "data/mibogang/*.json", "category": "미보강", "uiLabel": "미보강",
      "statsLabel": "미보강"},
+    # 미보강(완료)·미보강(불가)(2026-12-15) — 관리자 전용, 라벨 인덱스 제외(noLabel), 원래 리스트에서 안 뗌
+    {"code": "d", "file": "data/mibogang-done.json", "category": "미보강완료", "uiLabel": "미보강(완료)",
+     "statsLabel": "미보강(완료)", "deferred": True, "noLabel": True, "allowGroup": "owner", "statsEvenIfGroup": True},
+    {"code": "f", "file": "data/mibogang-bulga.json", "category": "미보강불가", "uiLabel": "미보강(불가)",
+     "statsLabel": "미보강(불가)", "deferred": True, "noLabel": True, "allowGroup": "owner", "statsEvenIfGroup": True},
     # 재방문 폐기(2026-09-09) — js/datasets.js 주석 참조
     # 고압철거 지도 내림(2026-09-09) — 남은 할 일 0건. "미착수 4건" 은 키 이스케이프 오판이었다.
     #   파일·workStatus 는 남기고 onMap=False 라 통계 분모에는 그대로 있다. js/datasets.js 주석 참조

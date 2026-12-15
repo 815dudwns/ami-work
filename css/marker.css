@@ -28,6 +28,10 @@
 /* 미조치(2026-12-15) — 남색. 기본 초록은 새 공개 리스트 미보강이 가져갔다. 보류(파랑 #3b82f6, 꽉 찬 핀)보다 훨씬 어둡고
    미완 리스트라 흰 원이 있어 구별된다. 진초록(lte)·보라·분홍·갈색·청록과도 겹치지 않는다 */
 .custom-marker.michochi    .pin-body { fill: #1e3a8a; }
+/* 미보강(완료)·미보강(불가)(2026-12-15, 관리자 전용) — 청록빛 하늘(#0891b2)·자줏빛 진홍(#9f1239).
+   다른 리스트 색(초록·남색·진초록·분홍·라벤더·갈색·청록 #0d9488)·상태 색(회색·파랑·빨강 꽉 찬 핀)과 겹치지 않게, 흰 원 유지 */
+.custom-marker.mbdone      .pin-body { fill: #0891b2; }
+.custom-marker.mbbulga     .pin-body { fill: #9f1239; }
 
 /* 리스트1(미완·폴백): 흰 원 표시 / 리스트2(완료·보류·불가): 꽉찬 핀 */
 .pin-circle { display: none; }
@@ -43,6 +47,8 @@
 .custom-marker.lte .pin-circle,
 .custom-marker.hansan .pin-circle,
 .custom-marker.michochi .pin-circle,
+.custom-marker.mbdone .pin-circle,
+.custom-marker.mbbulga .pin-circle,
 .custom-marker.added .pin-circle { display: block; }
 
 .marker-number { position: absolute; top: 3px; left: 50%; transform: translateX(-50%); font-size: 10px; font-weight: bold; color: white; line-height: 1; pointer-events: none; }
@@ -56,6 +62,8 @@
 .custom-marker.lte .marker-number,
 .custom-marker.hansan .marker-number,
 .custom-marker.michochi .marker-number,
+.custom-marker.mbdone .marker-number,
+.custom-marker.mbbulga .marker-number,
 .custom-marker.added .marker-number { color: #1f2937; }
 .custom-marker.skt .marker-number { color: #ffffff; font-size: 9px; top: 4px; font-weight: 800; }
 .custom-marker.tou .marker-number { color: #ffffff; font-size: 9px; top: 4px; font-weight: 800; }

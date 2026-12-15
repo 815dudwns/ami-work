@@ -329,21 +329,6 @@ body.add-site-mode #map { cursor: crosshair; }
 .search-target-chip .stc-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .search-target-chip .stc-x { background: rgba(255,255,255,0.18); border: none; color: #fff; width: 26px; height: 26px; border-radius: 50%; font-size: 16px; line-height: 1; cursor: pointer; flex-shrink: 0; }
 .detail-list-line { margin-top: 4px; font-size: 12px; font-weight: 700; color: #047857; }
-/* 미보강 이전 기록(2026-12-15) — 원래 리스트 상태키 기록, 읽기 전용 */
-.prev-records { margin: 6px 12px 0; padding: 8px 10px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; font-size: 12px; color: #374151; }
-.prev-records-title { font-weight: 700; color: #6b7280; margin-bottom: 4px; }
-.prev-rec { padding: 4px 0; border-top: 1px dashed #e5e7eb; }
-.prev-records-title + .prev-rec { border-top: none; }
-.prev-rec-head { font-weight: 700; }
-.prev-rec-st { margin-left: 4px; font-weight: 700; color: #6b7280; }
-.prev-rec-st.st-complete { color: #4b5563; }
-.prev-rec-st.st-fail { color: #dc2626; }
-.prev-rec-st.st-hold { color: #2563eb; }
-.prev-rec-who { color: #9ca3af; font-weight: 400; }
-.prev-rec-reason { color: #374151; margin-top: 2px; }
-.prev-rec-meter { color: #4b5563; margin-top: 2px; }
-.prev-rec-meter .m-fail { color: #dc2626; }
-.prev-rec-meter .m-done { color: #047857; }
 .search-ro .sro-body { padding: 12px 16px 16px; overflow-y: auto; }
 .search-ro .sro-list { font-size: 13px; font-weight: 700; color: #374151; }
 .search-ro .sro-note { font-size: 12px; color: #9ca3af; margin: 2px 0 10px; }
@@ -360,3 +345,5 @@ body.add-site-mode #map { cursor: crosshair; }
 .search-ro .sro-who { font-size: 12px; color: #6b7280; margin-left: 4px; }
 .search-ro .sro-mfail { font-family: system-ui, sans-serif; font-size: 12px; color: #ef4444; }
 .search-ro .sro-mdone { font-family: system-ui, sans-serif; font-size: 12px; color: #059669; }
+/* 리스트 메뉴 '관리자 전용' 구역 제목(2026-12-15) */
+.cat-section-title { margin: 8px 0 2px; padding-top: 8px; border-top: 1px solid #e5e7eb; font-size: 11px; font-weight: 700; color: #6b7280; }

@@ -95,9 +95,18 @@ const DATASET_REGISTRY = [
     //   계기는 그쪽에 그대로 둔다. ★공개(전 작업 계정, kmtest 제외) — 미조치·25리스트는 관리자 전용 그대로.
     //   다른 리스트에서 온 계기는 원래 행의 칸을 전부 물려받고 '원래리스트'·'이전상태키'(옛 기록 읽기 전용, js/detail.js)를 더한다.
     //   상태키 '주소|미보강'(새로 시작 — 옛 workStatus 는 지우지도 옮기지도 않는다). 마커 = 기본 초록(예전 미조치 색).
-    //   생성 scripts/build_mibogang_data.py · 원래 리스트에서 떼기 scripts/mibogang_moved.py(미조치·25 빌더 영구 축).
+    //   생성 scripts/build_mibogang_data.py · 전 리스트에서 떼기 scripts/mibogang_moved.py(미조치·25 빌더 영구 축).
     { code: 'b', fileByJisa: './data/mibogang/*.json', category: '미보강', label: null, uiLabel: '미보강',
       statsLabel: '미보강', defaultOn: true },
+    // 미보강(완료)·미보강(불가)(2026-12-15 영준님 "1, 2번은 관리자 리스트를 올리라고") — 같은 엑셀의 묶음 1(우리가 끝냈는데
+    //   KDN 통합통계에 안 올라옴)·묶음 2(25·26년 불가 기록). 관리자 전용, 통계는 관리자 통계에만, 헬퍼/아미큐 라벨엔 안 넣음.
+    //   전 리스트에서 떼지 않는다(겹쳐 보여 주는 리스트). 상태키 '주소|미보강완료' / '주소|미보강불가'.
+    { code: 'd', file: './data/mibogang-done.json', category: '미보강완료', label: null, uiLabel: '미보강(완료)',
+      statsLabel: '미보강(완료)', deferred: true, markerColor: 'mbdone', noLabel: true,
+      allowGroup: 'owner', statsEvenIfGroup: true },
+    { code: 'f', file: './data/mibogang-bulga.json', category: '미보강불가', label: null, uiLabel: '미보강(불가)',
+      statsLabel: '미보강(불가)', deferred: true, markerColor: 'mbbulga', noLabel: true,
+      allowGroup: 'owner', statsEvenIfGroup: true },
     // 재방문은 2026-09-09 리스트업에서 폐기했다. 주소 단위 workStatus 로 '재' 를 붙이던 목록이라
     //   한 계기 완료가 그 주소 전체에 '재' 를 씌웠다(창천동 5-49 20계기 전건 오탐). 계기 단위로 다시
     //   세니 127건 중 재방문으로 남을 것이 하나도 없었다 — 82건은 애초에 미착수(실효), 43건은 이미 처리됨.

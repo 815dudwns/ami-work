@@ -618,8 +618,8 @@ function showDetail(address, meters, addresses, statusKeys) {
 
     // 지도에서 직접 추가한 개소(js/add-site.js) — '추가함' 줄 + 계기 추가 + (만든 사람·관리자) 개소 삭제
     renderAddedSiteInfo(meters);
-    // 미보강(2026-12-15) — 맨 위 '원래 리스트' 줄 + 옮겨 온 계기의 이전 기록(읽기 전용)
-    renderMibogangInfo(meters);
+    // 미보강 계열 — 주소 밑 '출처 X' 한 줄만(2026-12-15 영준님 "디테일에 출처만 남기랬잖아")
+    renderMibogangSource(meters);
 
     // 계기 목록 렌더링
     renderMetersList();
@@ -627,65 +627,27 @@ function showDetail(address, meters, addresses, statusKeys) {
     document.getElementById('fullpage-overlay').classList.add('active');
 }
 
-// ── 미보강(2026-12-15, 영준님) ─────────────────────────────────────────────
-//   맨 위 줄 = '원래 리스트 X'(개소 안 계기들의 원래리스트, 섞이면 '미조치 3 · 25년불가 1' 꼴).
-//   이전 기록 = 계기 행의 '이전상태키'(옛 리스트 상태키) 기록을 읽기만 한다 — 상태·누가·언제·사유·계기 체크·개별불가.
-//   ★옛 workStatus 는 지우지도 옮기지도 않는다. 새 키('주소|미보강')는 빈 상태로 시작한다. 쓰기 길 없음(전송 0).
-//   표시 규칙은 검색 읽기 전용 창(js/map.js showSearchReadOnly)과 같다.
-const MIBOGANG_STATE = { complete: '완료', fail: '불가', hold: '보류' };
-function _mbTime(v) {
-    if (typeof _searchRoTime === 'function') return _searchRoTime(v);
-    return '';
-}
-function _mbListName(key) {
-    const cat = String(key || '').split(STATUS_KEY_SEP).pop();
-    const d = (typeof DATASET_BY_CATEGORY === 'object' && DATASET_BY_CATEGORY) ? DATASET_BY_CATEGORY[cat] : null;
-    return (d && (d.uiLabel || d.statsLabel)) || cat;
-}
-function renderMibogangInfo(meters) {
+// ── 미보강 출처 줄 (2026-12-15) ─────────────────────────────────────────────
+//   미보강·미보강(완료)·미보강(불가) 행이 다른 리스트에서 왔으면(원래리스트 칸) 주소 밑에 '출처 X' 한 줄.
+//   글자색 = 그 전 리스트 마커 색(css/marker.css). 섞인 개소는 '출처 미조치 3 · 미조치(lte) 1'.
+//   전 리스트가 없는 계기(받은 적 없는 영업 교체분 등)는 세지 않고, 하나도 없으면 줄을 안 그린다. 그 밖의 상세는 예전 그대로.
+const MIBOGANG_CATS = new Set(['미보강', '미보강완료', '미보강불가']);
+const MIBOGANG_SOURCE_COLOR = { '미조치': '#1e3a8a', '미조치(lte)': '#166534', '25미청구': '#ec4899', '25년불가': '#a78bfa',
+                                '합동': '#10b981', '한산교체': '#92400e' };
+function renderMibogangSource(meters) {
     const line = document.getElementById('detail-origin-line');
-    const box = document.getElementById('prev-records');
-    const mb = (meters || []).filter(m => m && m.category === '미보강');
-    if (line) { line.style.display = 'none'; line.textContent = ''; }
-    if (box) { box.style.display = 'none'; box.innerHTML = ''; }
-    if (!mb.length) return;
-    const cnt = {};
-    mb.forEach(m => { const k = m.원래리스트 || '미보강'; cnt[k] = (cnt[k] || 0) + 1; });
-    const names = Object.keys(cnt);
-    if (line) {
-        line.textContent = '원래 리스트 ' + (names.length === 1 ? names[0] : names.map(k => `${k} ${cnt[k]}`).join(' · '));
-        line.style.display = '';
-    }
-    if (!box) return;
-    // 옛 키 -> 그 키로 옮겨 온 이 개소의 계기들
-    const byKey = new Map();
-    mb.forEach(m => (Array.isArray(m.이전상태키) ? m.이전상태키 : []).forEach(k => {
-        if (!byKey.has(k)) byKey.set(k, []);
-        byKey.get(k).push(String(m.계기번호));
-    }));
-    if (!byKey.size) return;
-    const ws = (typeof workStatus === 'object' && workStatus) ? workStatus : {};
-    const parts = [];
-    byKey.forEach((ms, k) => {
-        const r = ws[k] || null;
-        const st = r && MIBOGANG_STATE[r.state];
-        const who = st ? [r.updatedByName || '', _mbTime(r.updatedAt)].filter(Boolean).join(' · ') : '';
-        const reason = r && (r.state === 'fail' || r.state === 'hold') ? String(r.reason || '').trim() : '';
-        const mLines = ms.map(no => {
-            const f = r && r.failedMeters && r.failedMeters[no] !== undefined ? String(r.failedMeters[no] || '').trim() : undefined;
-            const chk = r && Array.isArray(r.checkedMeters) && r.checkedMeters.includes(no);
-            const mark = f !== undefined ? `<span class="m-fail">불가${f ? ' — ' + escHtml(f) : ''}</span>`
-                : (chk ? '<span class="m-done">작업함</span>' : '');
-            return mark ? `<div class="prev-rec-meter">${escHtml(no)} ${mark}</div>` : '';
-        }).filter(Boolean).join('');
-        parts.push(`<div class="prev-rec">`
-            + `<div class="prev-rec-head">${escHtml(_mbListName(k))} <span class="prev-rec-st${st ? ' st-' + r.state : ''}">${st || '기록 없음'}</span>`
-            + (who ? ` <span class="prev-rec-who">${escHtml(who)}</span>` : '') + `</div>`
-            + (reason ? `<div class="prev-rec-reason">${r.state === 'hold' ? '보류' : '불가'} ${escHtml(reason)}</div>` : '')
-            + mLines + `</div>`);
-    });
-    box.innerHTML = `<div class="prev-records-title">이전 기록(원래 리스트) — 읽기 전용</div>` + parts.join('');
-    box.style.display = '';
+    if (!line) return;
+    line.style.display = 'none';
+    line.innerHTML = '';
+    const cnt = new Map();
+    (meters || []).filter(m => m && MIBOGANG_CATS.has(m.category)).forEach(m =>
+        String(m.원래리스트 || '').split(' · ').map(x => x.trim()).filter(Boolean)
+            .forEach(o => cnt.set(o, (cnt.get(o) || 0) + 1)));
+    if (!cnt.size) return;
+    const many = cnt.size > 1;
+    line.innerHTML = '출처 ' + [...cnt.entries()].map(([o, n]) =>
+        `<span style="color:${MIBOGANG_SOURCE_COLOR[o] || 'inherit'};">${escHtml(o)}${many ? ' ' + n : ''}</span>`).join(' · ');
+    line.style.display = '';
 }
 
 // 지금 열린 개소가 지도에서 직접 추가한 개소면 그 자리 행(_addedSite)을 돌려준다.
@@ -1156,7 +1118,8 @@ function renderMetersList() {
         }
         // 철거계기(교체 전) — 큰 글씨의 계기번호는 **신설계기**(지금 달려 있는 것)라,
         //   대조하려면 철거 쪽도 보여야 한다. 합동은 자기 블록에서 이미 그리므로 뺀다.
-        if (meter.계기번호_전 && meter.category !== '합동') {
+        //   ★미보강 계열은 안 그린다(2026-12-15 — 상세는 예전 구성 그대로, 계기번호_전은 엑셀 칸이라 새로 생긴 줄이 된다).
+        if (meter.계기번호_전 && meter.category !== '합동' && !MIBOGANG_CATS.has(meter.category)) {
             subParts.push(`철거계기 ${meter.계기번호_전}`);
         }
         if (meter.DCU장애여부 && meter.DCU장애여부 !== '정상') {
@@ -1400,22 +1363,6 @@ function renderMetersList() {
             if (meter.LP1 || meter.LP2) subParts.push(`LP1 ${escHtml(meter.LP1 || '-')} · LP2 ${escHtml(meter.LP2 || '-')}`);
             if (meter.동호수) subParts.push(`<span style="font-weight:700;">동호수 ${escHtml(meter.동호수)}</span>`);
             // 비고('하자 대상 한산 계기(교체 완료됨)')는 위 공통 칸(파랑 비고)이 이미 찍는다
-        }
-        // 14) 미보강(2026-12-15) — KDN 통합통계 미보강 엑셀 값 + 원래 리스트 칸. 원래 리스트가 섞인 개소만 계기마다 원래 리스트를 단다
-        //   (하나면 맨 위 줄로 충분). 철거계기(엑셀 '구')는 위 공통 칸이 '철거계기' 로 이미 찍는다.
-        if (meter.category === '미보강') {
-            const _mbOrig = new Set((currentMeters || []).filter(m => m && m.category === '미보강').map(m => m.원래리스트));
-            if (_mbOrig.size > 1 && meter.원래리스트) subParts.push(`원래 ${escHtml(meter.원래리스트)}`);
-            if (meter.미보강표시) subParts.push(`<span style="font-weight:700;">${escHtml(meter.미보강표시)}</span>`);
-            if (meter.LP칸) subParts.push(`<span style="font-weight:700;">${escHtml(meter.LP칸)}</span>`);
-            if (meter.계기번호_전_엑셀) subParts.push(`엑셀 철거계기 ${escHtml(meter.계기번호_전_엑셀)}`);
-            // 미조치에서 온 계기 — 그 리스트 원본 칸(위 6.7 과 같은 칸)
-            if (meter.LP수신) subParts.push(`LP 하루 수신 ${escHtml(meter.LP수신)}`);
-            if (meter['상 구분']) subParts.push(escHtml(meter['상 구분']));
-            if (meter['계약종별'] && !meter.대장출처) subParts.push(escHtml(meter['계약종별']));
-            if (meter['계약상태']) subParts.push(`계약상태 ${escHtml(meter['계약상태'])}`);
-            if (meter.미설치개소) subParts.push(`변대주 미설치 개소 ${escHtml(meter.미설치개소)}`);
-            if (meter.주소_엑셀) subParts.push(`엑셀 주소 ${escHtml(meter.주소_엑셀)}`);
         }
         const subDetails = subParts.length ? `<div class="meter-sub-details">${subParts.join(' · ')}</div>` : '';
         // LP 7일치 표 — 값이 하나도 없으면 빈 문자열이라 아무것도 안 그린다.

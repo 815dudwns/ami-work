@@ -540,10 +540,24 @@ function populateCategoryFilter() {
 
     // 메뉴 순서 — 레지스트리 순서 그대로, menuOrder 가 작은 것이 위(미조치 = 메인 리스트라 맨 위, 영준님 2026-11-07).
     //   ★메뉴 표시 순서만이다. 마커 겹침 우선순위(MARKER_PRIORITY)·로드 순서·통계 순서와는 무관하다.
+    // ★2026-12-15 두 구역(영준님 "리스트에 관리자 전용 나눠주고") — 위 = 공개, 아래 = '관리자 전용' 제목 줄 밑.
+    //   관리자 전용 = 레지스트리 allowGroup 이 있는 리스트(전용 계정 그룹 — 광명 kmtest 자기 리스트 — 은 빼고).
+    //   작업자 계정은 그 리스트가 DATASETS 에 없으니 아래 구역 자체가 안 생긴다(목록 하드코딩 없음).
+    const _ex = (typeof authExclusiveGroup === 'function') ? authExclusiveGroup() : null;
+    const adminOnly = d => !!d.allowGroup && d.allowGroup !== _ex;
     const menuList = DATASETS.map((d, i) => [d, i])
-        .sort((a, b) => ((a[0].menuOrder || 0) - (b[0].menuOrder || 0)) || (a[1] - b[1]))
+        .sort((a, b) => ((adminOnly(a[0]) ? 1 : 0) - (adminOnly(b[0]) ? 1 : 0))
+            || ((a[0].menuOrder || 0) - (b[0].menuOrder || 0)) || (a[1] - b[1]))
         .map(x => x[0]);
+    let _adminHead = false;
     menuList.forEach(d => {
+        if (adminOnly(d) && !_adminHead) {
+            _adminHead = true;
+            const h = document.createElement('div');
+            h.className = 'cat-section-title';
+            h.textContent = '관리자 전용';
+            panel.appendChild(h);
+        }
         const lbl = document.createElement('label');
         const cb = document.createElement('input');
         cb.type = 'checkbox';

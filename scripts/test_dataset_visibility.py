@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-HIDDEN = {"미청구", "미청구불가", "미조치", "미조치lte"}   # 2026-12-08 owner-only lists
+HIDDEN = {"미청구", "미청구불가", "미조치", "미조치lte", "미보강완료", "미보강불가"}   # 2026-12-08 owner-only lists (+12-15 미보강(완료)·(불가))
 PUBLIC_MAP = {"합동", "한산교체", "미보강"}   # 2026-12-15 미보강 added (public)
 
 NODE = r"""
@@ -82,7 +82,7 @@ def main():
 
     import datasets as D
     src_codes = {c for c, _p, _m in D.stats_sources()}
-    for code in ("m", "u", "c", "l", "b"):
+    for code in ("m", "u", "c", "l", "b", "d", "f"):
         if code not in src_codes:
             fails.append(f"stats_sources() lost '{code}' — statsEvenIfGroup missing?")
     print("stats_sources codes", sorted(src_codes))

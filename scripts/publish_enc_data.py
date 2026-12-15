@@ -52,8 +52,7 @@ from datasets import DATASETS, dataset_files  # noqa: E402
 KEY_FILE = Path(os.environ.get('AMI_DATA_KEY_FILE') or Path.home() / '.ami-secrets' / 'map_data_key.b64')
 ENC_DIR = Path(os.environ.get('AMI_ENC_DIR') or ROOT / 'enc')
 MAGIC = b'AMIENC1\n'
-# data/mibogang-admin.json = 관리자 페이지 admin-mibogang.html 표(2026-12-15, scripts/build_mibogang_data.py)
-EXTRA = ['data/stats-site-index.json', 'data/search-index.json', 'data/work-status.json', 'data/mibogang-admin.json']
+EXTRA = ['data/stats-site-index.json', 'data/search-index.json', 'data/work-status.json']
 PUBLIC_PLAIN = ['data/meter-list-index.json', 'data/meter-jisa-index.json', 'data/site-data.version.json',
                 'data/notices.json', 'data/notices-gwangmyeong.json']
 DB_URL = 'https://ami-work-1c49a-default-rtdb.asia-southeast1.firebasedatabase.app'
