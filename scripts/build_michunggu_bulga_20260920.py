@@ -496,6 +496,16 @@ def main():
         recs = [x for x in recs if nm(x['계기번호']) not in _ls]
         keep = [v for v in keep if v['_m'] not in _ls]
 
+    # ── 미보강으로 옮긴 계기 (2026-12-15, 영준님 — 미보강 리스트 신설, 영구 축) ──────
+    #   목록 data/reference/mibogang_moved_20261215.json · 매칭 scripts/mibogang_moved.py(계기번호 정확 일치).
+    #   재생성 없이 이 축만 적용 = python3 scripts/mibogang_moved.py --apply-25. 옛 workStatus 는 그대로.
+    import mibogang_moved as _MB
+    _mb = _MB.moved_of('미청구불가')
+    _mbn = sum(1 for x in recs if nm(x['계기번호']) in _mb)
+    recs = [x for x in recs if nm(x['계기번호']) not in _mb]
+    keep = [v for v in keep if v['_m'] not in _mb]
+    log(f'미보강으로 옮긴 계기 제외 {_mbn}건 (목록 {len(_mb)})')
+
     # ── 좌표 ────────────────────────────────────────────────────────────────
     has = [x for x in recs if x['주소']]
     pend = [x for x in recs if not x['주소']]

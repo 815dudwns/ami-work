@@ -189,6 +189,7 @@
                 <h3 id="detail-address"></h3>
                 <p id="detail-road-address"></p>
                 <p id="detail-list-line" class="detail-list-line" style="display:none;"></p>
+                <p id="detail-origin-line" class="detail-list-line" style="display:none;"></p>
             </div>
             <div class="header-buttons">
                 <div class="map-app-btns">
@@ -221,6 +222,8 @@
         <!-- 지도에서 직접 추가한 개소 — 추가함 · 이름 · 날짜 (+ 개소 삭제). js/detail.js renderAddedSiteInfo -->
         <div id="added-site-info" class="added-site-info" style="display:none;"></div>
         <div id="common-pole" class="common-pole" style="display:none;"></div>
+        <!-- 미보강 — 옮겨 온 계기의 이전 기록(원래 리스트, 읽기 전용). js/detail.js renderMibogangInfo -->
+        <div id="prev-records" class="prev-records" style="display:none;"></div>
         <!-- 계기 리스트 정렬 버튼 바 -->
         <div class="meter-sort-bar" id="meter-sort-bar">
             <button class="sort-btn" id="sort-btn-dup" onclick="toggleSort('dup')">중복 정렬</button>

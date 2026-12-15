@@ -8,9 +8,10 @@ so the check per registry entry covers search too.
 
 2026-12-08 (영준님 "합동시공 / 한산교체를 제외한 리스트를 당분간 비공개로 돌릴거야 당연히 나빼고"):
   admin (owner)  -> every map list except 광명(kmtest)
-  user09 (staff) -> 합동 · 한산교체 only
-  user01 (plain) -> 합동 · 한산교체 only
+  user09 (staff) -> 합동 · 한산교체 · 미보강 only
+  user01 (plain) -> 합동 · 한산교체 · 미보강 only
   kmtest         -> 광명 · 추가 (unchanged)
+2026-12-15: new public list 미보강 (meters moved off 미조치·미조치(lte)·25미청구·25년불가, which stay admin-only).
 Also: the stats index / helper labels must keep the hidden lists (statsEvenIfGroup) — checked on scripts/datasets.py.
 
   python3 scripts/test_dataset_visibility.py
@@ -24,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 HIDDEN = {"미청구", "미청구불가", "미조치", "미조치lte"}   # 2026-12-08 owner-only lists
-PUBLIC_MAP = {"합동", "한산교체"}
+PUBLIC_MAP = {"합동", "한산교체", "미보강"}   # 2026-12-15 미보강 added (public)
 
 NODE = r"""
 const fs = require('fs'), vm = require('vm');
@@ -81,7 +82,7 @@ def main():
 
     import datasets as D
     src_codes = {c for c, _p, _m in D.stats_sources()}
-    for code in ("m", "u", "c", "l"):
+    for code in ("m", "u", "c", "l", "b"):
         if code not in src_codes:
             fails.append(f"stats_sources() lost '{code}' — statsEvenIfGroup missing?")
     print("stats_sources codes", sorted(src_codes))
@@ -89,7 +90,7 @@ def main():
     if fails:
         print("FAIL\n  " + "\n  ".join(fails))
         sys.exit(1)
-    print("PASS — 관리자 전부 · 다른 계정 지도·검색은 합동·한산교체만 · 광명 그대로 · 통계 원천에 네 리스트 남음")
+    print("PASS — 관리자 전부 · 다른 계정 지도·검색은 합동·한산교체·미보강만 · 광명 그대로 · 통계 원천에 네 리스트+미보강")
 
 
 if __name__ == "__main__":

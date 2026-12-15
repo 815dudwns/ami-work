@@ -399,8 +399,39 @@ def norm_meter(v) -> str:
 
 
 def michunggu_set() -> set:
-    """25 미청구 계기번호 집합 (비고 ETC1 에 나가는 쪽)."""
-    return _load_meter_set(_mich, MICHUNGGU_FILE, "25리스트")
+    """25 미청구 계기번호 집합 (비고 ETC1 에 나가는 쪽).
+    ★2026-12-15 미보강 리스트로 옮긴 25미청구 계기도 그대로 25다 — 원래리스트 칸으로 더한다(_mibogang_origin_set)."""
+    return _load_meter_set(_mich, MICHUNGGU_FILE, "25리스트") | _mibogang_origin_set("25미청구")
+
+
+# ── 미보강 리스트로 옮긴 계기 (2026-12-15) ──────────────────────────────────────
+#   25미청구·25년불가·미조치에서 공개 리스트 '미보강'(data/mibogang/*.json, 지사별)으로 옮긴 계기는 원래 리스트 파일에서
+#   빠졌다. 그 계기의 리스트 소속(비고 25 · 25불가 배지)은 그대로여야 하므로 미보강 행의 '원래리스트' 칸으로 다시 찾는다.
+#   ('25미청구 · 미조치' 처럼 ' · ' 로 이어져 있다 — scripts/build_mibogang_data.py LIST_NAME.) mtime 이 바뀌면 다시 읽는다.
+MIBOGANG_GLOB = "mibogang/*.json"
+_mbg = {"mtime": None, "by": {}}
+
+
+def _mibogang_origin_set(origin: str) -> set:
+    files = sorted(glob.glob(str(ROOT / "data" / MIBOGANG_GLOB)))
+    try:
+        mt = tuple((f, os.path.getmtime(f)) for f in files)
+    except OSError:
+        return _mbg["by"].get(origin, set())
+    if _mbg["mtime"] != mt:
+        by = {}
+        try:
+            for f in files:
+                for x in json.loads(Path(f).read_text(encoding="utf-8")):
+                    n = norm_meter(x.get("계기번호"))
+                    for o in str(x.get("원래리스트") or "").split(" · "):
+                        if n and o.strip():
+                            by.setdefault(o.strip(), set()).add(n)
+            _mbg["by"], _mbg["mtime"] = by, mt
+            print(f"[미보강] 파일 {len(files)}개 · 원래리스트별 계기 {dict((k, len(v)) for k, v in by.items())}", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"[미보강] 읽기 실패(원래리스트 판정 생략): {e}", flush=True)
+    return _mbg["by"].get(origin, set())
 
 
 def _load_meter_set(state: dict, path: Path, tag: str) -> set:
@@ -427,7 +458,7 @@ def _load_meter_set(state: dict, path: Path, tag: str) -> set:
 
 
 def michunggu_bulga_set() -> set:
-    return _load_meter_set(_bulga, MICHUNGGU_BULGA_FILE, "25불가리스트")
+    return _load_meter_set(_bulga, MICHUNGGU_BULGA_FILE, "25불가리스트") | _mibogang_origin_set("25년불가")
 
 
 # ── 합동 리스트 표시 (영준님 2026-10-26 "아미큐는 합동리스트 표시가 안되네, 25미청구처럼") ──
@@ -1033,7 +1064,8 @@ _MICHOCHI_GLOBS_FALLBACK = ("michochi/*.json", "michochi-completed-archive-*.jso
                             "michochi-lte/*.json", "michochi-lte-completed-archive-*.json")
 
 
-_MICHOCHI_CATEGORIES = ("미조치", "미조치lte")
+# ★2026-12-15 미보강 — 미조치·25리스트에서 옮긴 계기의 행(변대주 칸 그대로 물려받음)도 읽는다(옮겨도 자동조회 그대로).
+_MICHOCHI_CATEGORIES = ("미조치", "미조치lte", "미보강")
 
 
 def _michochi_globs():

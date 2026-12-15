@@ -2216,6 +2216,18 @@ def main():
         pm = [m for m in pm if _fx7.get(m, m) not in _bs]
     log(f'계기불량 대장 제외(M7) {len(_bh)}건')
 
+    # ── 미보강으로 옮긴 계기 (2026-12-15, 영준님 — 미보강 리스트 신설, 영구 축) ──
+    #   목록 data/reference/mibogang_moved_20261215.json · 매칭 scripts/mibogang_moved.py(계기번호 정확 일치).
+    #   재생성 없이 이 축만 적용 = python3 scripts/mibogang_moved.py --apply-25. 게이트 기대치(pm)도 같이 줄인다.
+    import mibogang_moved as _MB
+    _mb = _MB.moved_of('미청구')
+    _mbn = sum(1 for x in map_rows + pend_rows if nm(x['계기번호']) in _mb)
+    map_rows = [x for x in map_rows if nm(x['계기번호']) not in _mb]
+    pend_rows = [x for x in pend_rows if nm(x['계기번호']) not in _mb]
+    _fxb = {nm(k): nm(v[0]) for k, v in METER_TYPO_FIX.items()}
+    pm = [m for m in pm if _fxb.get(m, m) not in _mb]
+    log(f'미보강으로 옮긴 계기 제외 {_mbn}건 (목록 {len(_mb)})')
+
     # ── 완료·불가 아카이브 (2026-11-07) — 끝나서 옮긴 계기를 지도에 되살리지 않는다 ──
     #   scripts/archive_done_sites.py 가 data/michunggu-completed-archive-*.json 으로 옮긴 계기는
     #   다시 빌드해도 빠진 채로 둔다. 게이트 기대치(pm)도 같이 줄인다.

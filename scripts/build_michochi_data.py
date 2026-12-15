@@ -20,6 +20,8 @@ PM 이 거른 입력을 그대로 싣는다(다시 거르지 않는다):
   data/reference/michochi_exclude_silhyo_target_2027_20261110.json (1,364 계기, 실효년월 2027).
   확인 = 전체번호 검색 일치 24 · 앞4·뒤4·지번 양쪽 유일 일치 1,340(같은 지번에 비슷한 번호 형제 없음, 교체 기록 없음).
   엑셀 '내년 실효 대상' 시트. 목록이 늘면 SILHYO_TARGETS 에 파일만 더한다.
+★미보강으로 옮긴 계기 제외(2026-12-15, 영준님 — 미보강 리스트 신설, 영구 축): data/reference/mibogang_moved_20261215.json
+  (scripts/build_mibogang_data.py 가 씀, 매칭 scripts/mibogang_moved.py). 계기불량 대장 축 다음. 옛 workStatus 는 그대로.
 ★계기불량 대장 제외(2026-11-13, 영준님 "리스트에서 제외할 자료" — 영구 축): data/reference/meter_bad_ledger_2025_exclude_20261113.json
   (628 계기, 윤용운 반장 메일 — 2025 1~7월 계기불량 사진대장). 계기번호 정확 일치만(숫자만이면 zfill11, 추정·유사번호 금지).
   뺀 목록 = data/reference/michochi_exclude_bad_ledger_20261113.json. 엑셀 '계기불량 대장' 시트.
@@ -112,7 +114,8 @@ def coord_pool():
     from datasets import DATASETS, archive_paths, dataset_files
     files = []
     for d in DATASETS:
-        if d['code'] != 'c':
+        # ★미보강('b', 2026-12-15)은 뺀다 — 미조치·25리스트 좌표를 물려받은 리스트라 풀에 넣으면 돌고 돈다
+        if d['code'] not in ('c', 'b'):
             files += [ROOT / f for f in dataset_files(d)]
         files += archive_paths(d['code'])
     files += [ROOT / f for f in POOL_FILES]
@@ -293,6 +296,18 @@ def main():
           f'{len(set(bl_set) & excl_n)} · 미조치에 없던 것 {len(set(bl_set) - {norm_meter(m) for m in hit_m} - excl_n)})')
     excl_m = excl_m | hit_m
     BAD_LEDGER_EXCL_OUT.write_text(json.dumps(bad_excl, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+
+    # 미보강으로 옮긴 계기 제외(2026-12-15, 영구 축 — 위 docstring). 미조치·미조치(lte) 각자 옮긴 계기만(계기번호 정확 일치).
+    #   목록 = data/reference/mibogang_moved_20261215.json(scripts/build_mibogang_data.py), 매칭 = scripts/mibogang_moved.py.
+    #   ★나누기(미조치/lte) 전이라 두 리스트 몫을 합쳐 뺀다 — 한 계기는 두 리스트 중 하나에만 있다.
+    import mibogang_moved as MB
+    mb_set = MB.moved_of('미조치') | MB.moved_of('미조치lte')
+    n0 = len(out)
+    mb_hit = {x['계기번호'] for x in out if norm_meter(x['계기번호']) in mb_set}
+    out = [x for x in out if x['계기번호'] not in mb_hit]
+    print(f'미보강으로 옮긴 계기 제외 {n0 - len(out):,} (목록 {len(mb_set):,} 중 · 미조치에 없던 것 '
+          f'{len(mb_set - {norm_meter(m) for m in mb_hit})})')
+    excl_m = excl_m | mb_hit
 
     # 좌표
     miss = sorted({x['주소'] for x in out if x.get('lat') is None

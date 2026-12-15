@@ -48,6 +48,8 @@ JISA_DEPT2 = {'서울본부': ('7793', '서울본부직할'), '마포용산': ('
               '동대문중': ('3000', '동대문중랑지사')}
 # Code order inside a label. The old fixed order first (labels unchanged), then any newer list in registry order.
 ORDER_FIXED = 'shmujgk'
+# 미보강 행의 원래리스트 이름 -> 원래 리스트 코드(scripts/build_mibogang_data.py LIST_NAME 과 짝)
+MIBOGANG_ORIGIN_CODE = {'25미청구': 'm', '25년불가': 'u', '미조치': 'c', '미조치(lte)': 'l'}
 # Short names (same as the helper's LIST_NAMES). A list not here falls back to statsLabel/uiLabel.
 SHORT = {'s': '실효', 'h': '합동', 'm': '25미청구', 'u': '25불가', 'j': '장애', 'g': '고압', 'k': 'SKT',
          'p': '선조치'}
@@ -99,6 +101,13 @@ def main(dst=None):
                 else:
                     rows.append((d['code'], norm(it.get('계기번호')), str(it.get('고객번호') or '').strip(),
                                  str(it.get('지사') or '')))
+                    # 미보강(2026-12-15) — 옮겨 온 계기는 원래 리스트 라벨도 그대로 단다(헬퍼 '25미청구면 비고 25' 등이
+                    #   옮긴 뒤에도 같게). 원래리스트 칸 '25미청구 · 미조치' -> m, c.
+                    if d['code'] == 'b':
+                        for nm_ in str(it.get('원래리스트') or '').split(' · '):
+                            oc = MIBOGANG_ORIGIN_CODE.get(nm_.strip())
+                            if oc:
+                                rows.append((oc, norm(it.get('계기번호')), '', str(it.get('지사') or '')))
     # 합동 x 실효 중복은 실효로 (gen_stats_index.py 와 같은 규칙 — 기존 라벨 유지)
     sil_cust = {c for code, _, c, _ in rows if code == 's' and c}
     rows = [r for r in rows if not (r[0] == 'h' and r[2] in sil_cust)]

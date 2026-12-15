@@ -25,6 +25,9 @@ DATASETS = [
     # 한산교체 — 하자 한산 계기(이미 교체됨), 계기번호 = 철거 한산 계기. 상태키 '주소|한산교체'. js/datasets.js 주석 참조
     {"code": "e", "file": "data/hansan-data.json", "category": "한산교체", "uiLabel": "한산교체",
      "statsLabel": "한산교체"},
+    # 미보강(2026-12-15) — 공개 리스트. 생성 scripts/build_mibogang_data.py, 원래 리스트에서 떼기 scripts/mibogang_moved.py
+    {"code": "b", "fileByJisa": "data/mibogang/*.json", "category": "미보강", "uiLabel": "미보강",
+     "statsLabel": "미보강"},
     # 재방문 폐기(2026-09-09) — js/datasets.js 주석 참조
     # 고압철거 지도 내림(2026-09-09) — 남은 할 일 0건. "미착수 4건" 은 키 이스케이프 오판이었다.
     #   파일·workStatus 는 남기고 onMap=False 라 통계 분모에는 그대로 있다. js/datasets.js 주석 참조

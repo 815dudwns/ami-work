@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+"""미보강 list (2026-12-15) + the admin tables for the rest of the same Excel.
+
+Source: 주덕기 과장 12/15 '수량확인' mail — `1130_통합통계 미보강수량 리스트.xlsx` (15,078 meters, KDN
+integrated stats as of 11/30: meters not yet reinforced). The PM classified every meter:
+  data/inbox_mibogang_20261215/classified.json  (copy of /tmp/relay/mibogang_20261215/)
+  row = 계기번호 · 계기번호_전 (old meter, Excel '구') · 주소_원문 · LP칸 · 묶음 · 지도리스트[{리스트, 상태키, 상태}]
+        · 원본출처 · awms등록
+  묶음 '1' we finished but LP 0 / none · '2' 25·26 불가 record · '3' on one of our lists, not worked
+       '3+25불가편입' 25불가 not worked · '4' never given to us (sales replacements, half are 한산 2553 bad meters)
+
+What this builds
+  1. data/mibogang/<지사 slug>.json — the new public list '미보강' (registry code 'b', key '주소|미보강').
+     Target = 묶음 3 · 3+25불가편입 · 4, minus meters that are on 합동 / 한산교체 now (public work lists — they stay there).
+     * Meters that came from another list inherit that row's columns in full (first by SRC_ORDER, then the
+       other lists fill the columns the first one lacks). Their old status keys go in '이전상태키' — the detail
+       shows those records read-only (js/detail.js). Old workStatus is never touched; the new key starts empty.
+     * Meters on no list are built from the Excel: 주소 by geocode_cascade (road address first; the answer must be
+       in the same 구, else 구 center approximate — never dropped), 계기타입 from number digits 3-4.
+     * Rows with no address, or outside our 7 지사 → admin table 'noaddr' (cannot be placed on a map).
+     * One coordinate per 주소 inside this list (exact first) so a site is one marker.
+  2. data/reference/mibogang_moved_20261215.json — (계기번호, 리스트, 상태키) of every meter moved off
+     미조치 · 미조치(lte) · 25미청구 · 25년불가. scripts/mibogang_moved.py removes them there (permanent axis).
+  3. data/mibogang-admin.json — admin page tables (admin-mibogang.html): 묶음 1, 묶음 2, noaddr. enc only.
+
+The inherited rows are frozen on the first run (data/inbox_mibogang_20261215/inherited_rows.json) — after the
+move they are gone from the source lists, so a rerun must not read those lists again.
+
+    python3 scripts/build_mibogang_data.py            # build + gates
+"""
+import json
+import re
+import subprocess
+import sys
+from collections import Counter, OrderedDict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'scripts'))
+INBOX = ROOT / 'data/inbox_mibogang_20261215'
+CLASSIFIED = INBOX / 'classified.json'
+INHERIT = INBOX / 'inherited_rows.json'
+GEO_CACHE = INBOX / 'geocode-cache.json'
+MOVED = ROOT / 'data/reference/mibogang_moved_20261215.json'
+ADMIN_OUT = ROOT / 'data/mibogang-admin.json'
+OUT_TPL = 'data/mibogang/*.json'
+CATEGORY = '미보강'
+
+TARGET_GROUPS = ('3', '3+25불가편입', '4')
+KEEP_LISTS = ('합동', '한산교체')                     # public lists — their meters stay there
+SRC_ORDER = ['미청구', '미청구불가', '미조치', '미조치lte']   # inheritance priority (richest row first)
+LIST_NAME = {'미청구': '25미청구', '미청구불가': '25년불가', '미조치': '미조치', '미조치lte': '미조치(lte)',
+             '합동': '합동', '한산교체': '한산교체'}
+HANSAN_OLD = ('2553', '2555')                       # old meter 한산 아미고 → '한산 불량 교체'
+TYPE_BY_CODE = {'17': 'E', '19': 'AE', '25': 'G', '26': 'G', '27': 'G', '45': 'G', '46': 'G', '47': 'G',
+                '52': '아미고', '53': '아미고', '54': '아미고', '55': '아미고'}
+METER_RE = re.compile(r'^[0-9A-Z]{2}[0-9]{9}$')
+
+ws = lambda s: re.sub(r'\s+', ' ', str(s if s is not None else '')).strip()  # noqa: E731
+
+
+def norm_meter(v):
+    s = re.sub(r'[\s-]', '', str(v if v is not None else '')).upper()
+    return s.zfill(11) if s.isdigit() else s
+
+
+def full_seoul(a):
+    a = ws(a)
+    return re.sub(r'^서울\s', '서울특별시 ', a)
+
+
+def gu_of(a):
+    m = re.search(r'(\S+구)(\s|$)', ws(a))
+    return m.group(1) if m else None
+
+
+def lp_text(v):
+    """Excel last column → what the detail shows. 0 = LP value 0 · #N/A = no LP record · text = 불가 reason."""
+    s = ws(v)
+    if s in ('0', '0.0'):
+        return 'LP 0'
+    if s in ('#N/A', ''):
+        return 'LP 기록 없음'
+    return s
+
+
+def dump(rows):
+    return '[\n' + ',\n'.join(json.dumps(r, ensure_ascii=False, separators=(',', ':')) for r in rows) + '\n]'
+
+
+def load_classified():
+    rows = json.loads(CLASSIFIED.read_text(encoding='utf-8'))
+    seen, out, dup = set(), [], 0
+    for x in rows:          # the Excel repeats a few lines exactly — keep one
+        k = (x['계기번호'], x['계기번호_전'], ws(x['주소_원문']), x['묶음'])
+        if k in seen:
+            dup += 1
+            continue
+        seen.add(k)
+        out.append(x)
+    return out, dup
+
+
+def list_rows_now():
+    """(리스트, 계기번호) -> rows in the current map files of the four source lists."""
+    import datasets as D
+    by = {}
+    for cat in SRC_ORDER:
+        d = next(x for x in D.DATASETS if x.get('category') == cat)
+        for f in D.dataset_files(d):
+            p = ROOT / f
+            if not p.exists():
+                continue
+            for r in json.loads(p.read_text(encoding='utf-8')):
+                by.setdefault((cat, r.get('계기번호')), []).append(r)
+    return by
+
+
+def inherited(targets):
+    """Frozen '리스트|계기번호|상태키' -> source row. Built from the lists on the first run only."""
+    if INHERIT.exists():
+        snap = json.loads(INHERIT.read_text(encoding='utf-8'))
+    else:
+        snap = {}
+    need = [(l['리스트'], x['계기번호'], l['상태키']) for x in targets for l in x['지도리스트']]
+    missing = [n for n in need if '|'.join(n) not in snap]
+    if missing:
+        now = list_rows_now()
+        bad = []
+        for cat, m, key in missing:
+            addr = key.split('|')[0]
+            c = [r for r in now.get((cat, m), []) if r.get('주소') == addr]
+            if len(c) != 1:
+                bad.append((cat, m, key, len(c)))
+                continue
+            snap['|'.join((cat, m, key))] = c[0]
+        if bad:
+            sys.exit(f'★source row not found (or not unique) for {len(bad)} meters {bad[:5]}')
+        INHERIT.write_text(json.dumps(snap, ensure_ascii=False, indent=0) + '\n', encoding='utf-8')
+        print(f'inherited rows frozen: +{len(missing)} -> {INHERIT.relative_to(ROOT)} ({len(snap):,})')
+    return snap
+
+
+def geocode(addrs):
+    """Excel address -> {acc, lat, lng, road, jibun, method}. Cache first. Road-name lookup, same-구 check."""
+    from geocode_cascade import resolve
+    cache = json.loads(GEO_CACHE.read_text(encoding='utf-8')) if GEO_CACHE.exists() else {}
+    todo = [a for a in addrs if a not in cache]
+    print(f'geocode: {len(addrs):,} addresses · cached {len(addrs) - len(todo):,} · to ask {len(todo):,}')
+    for i, a in enumerate(todo, 1):
+        is_road = bool(re.search(r'(로|길)\s*\d', a))
+        h = resolve(jibun='' if is_road else a, road=a if is_road else '')
+        rec = {'acc': h.accuracy, 'lat': h.lat, 'lng': h.lng, 'method': h.method,
+               'road': full_seoul(h.road), 'jibun': full_seoul(h.jibun)}
+        got_gu = gu_of(rec['jibun'] or rec['road'] or full_seoul(h.address))
+        if h.lat is None or (gu_of(a) and got_gu != gu_of(a)):
+            # wrong 구 or nothing → 구 center of the source address, approximate (row is kept)
+            g = resolve(jibun=f'서울특별시 {gu_of(a)}', road='') if gu_of(a) else None
+            rec = {'acc': 'approximate', 'lat': g.lat if g else None, 'lng': g.lng if g else None,
+                   'method': 'gu_center' + ('' if h.lat is None else f'(answered {got_gu})'), 'road': '', 'jibun': ''}
+        cache[a] = rec
+        if i % 200 == 0:
+            GEO_CACHE.write_text(json.dumps(cache, ensure_ascii=False, indent=0), encoding='utf-8')
+            print(f'  {i}/{len(todo)}')
+    GEO_CACHE.write_text(json.dumps(cache, ensure_ascii=False, indent=0), encoding='utf-8')
+    return cache
+
+
+def admin_row(x, kind):
+    a = full_seoul(x['주소_원문'])
+    lists = [f"{LIST_NAME.get(l['리스트'], l['리스트'])}{' ' + STATE_KO[l['상태']] if l.get('상태') in STATE_KO else ''}"
+             for l in x['지도리스트']]
+    r = OrderedDict([('계기번호', x['계기번호']), ('계기번호_전', x['계기번호_전']), ('주소', a), ('구', gu_of(a) or ''),
+                     ('LP칸', lp_text(x['LP칸'])), ('출처', x['원본출처']), ('지도리스트', ' · '.join(lists))])
+    if kind == '1':
+        r['awms등록'] = 'O' if x.get('awms등록') else ''
+        r['상태키'] = [l['상태키'] for l in x['지도리스트']]
+    if kind == 'noaddr':
+        r['묶음'] = x['묶음']
+        r['사유'] = '주소 없음' if not a or a == '해지' else '관할 밖'
+        if x['계기번호'] == '해지':
+            r['사유'] = '현 계기 해지 · 주소 없음'
+    return r
+
+
+STATE_KO = {'complete': '완료', 'fail': '불가', 'hold': '보류'}
+
+
+def main():
+    import jisa_split as JS
+    rows, dup = load_classified()
+    print(f'classified {len(rows) + dup:,} · exact duplicate lines dropped {dup} · kept {len(rows):,}')
+    print(f'묶음 {dict(Counter(x["묶음"] for x in rows))}')
+    tg = [x for x in rows if x['묶음'] in TARGET_GROUPS]
+    kept_public = [x for x in tg if any(l['리스트'] in KEEP_LISTS for l in x['지도리스트'])]
+    tg = [x for x in tg if x not in kept_public]
+    print(f'target {len(tg) + len(kept_public):,} · left on 합동/한산교체 '
+          f'{dict(Counter(l["리스트"] for x in kept_public for l in x["지도리스트"]))} · new list candidates {len(tg):,}')
+    mapped = [x for x in tg if x['지도리스트']]
+    excel = [x for x in tg if not x['지도리스트']]
+    snap = inherited(mapped)
+
+    out, moved, noaddr = [], [], []
+    for x in mapped:
+        ls = sorted(x['지도리스트'], key=lambda l: SRC_ORDER.index(l['리스트']))
+        base = {}
+        for l in ls:
+            src = snap['|'.join((l['리스트'], x['계기번호'], l['상태키']))]
+            for k, v in src.items():
+                if k not in base or base[k] in ('', None):
+                    base[k] = v
+            moved.append({'계기번호': x['계기번호'], '리스트': l['리스트'], '상태키': l['상태키']})
+        src0 = snap['|'.join((ls[0]['리스트'], x['계기번호'], ls[0]['상태키']))]
+        for k in ('주소', '도로명주소', 'lat', 'lng', '좌표정확도', '지사'):   # site identity = first list's row
+            if k in src0:
+                base[k] = src0[k]
+            else:
+                base.pop(k, None) if k == '좌표정확도' else None
+        base['원래리스트'] = ' · '.join(LIST_NAME[l['리스트']] for l in ls)
+        base['이전상태키'] = [l['상태키'] for l in ls]
+        out.append((x, base))
+
+    ex_addr = sorted({full_seoul(x['주소_원문']) for x in excel
+                      if ws(x['주소_원문']) and ws(x['주소_원문']) != '해지' and gu_of(x['주소_원문']) in JS.GU_TO_JISA})
+    cache = geocode(ex_addr)
+    for x in excel:
+        a = full_seoul(x['주소_원문'])
+        if not a or a == '해지' or gu_of(a) not in JS.GU_TO_JISA:
+            noaddr.append(admin_row(x, 'noaddr'))
+            continue
+        g = cache[a]
+        m = norm_meter(x['계기번호'])
+        r = {'지사': JS.GU_TO_JISA[gu_of(a)],
+             '주소': g['jibun'] if g['acc'] == 'exact' and g['jibun'] else a,
+             '계기번호': m, '계기타입': TYPE_BY_CODE.get(m[2:4], '')}
+        if g['road'] and gu_of(g['road']) == gu_of(a):
+            r['도로명주소'] = g['road']
+        elif r['주소'] != a:
+            r['도로명주소'] = a
+        r['lat'], r['lng'] = (round(g['lat'], 6), round(g['lng'], 6)) if g['lat'] is not None else (None, None)
+        if g['acc'] != 'exact':
+            r['좌표정확도'] = 'approximate'
+        r['원래리스트'] = '미보강 신규(영업 교체)' if x['묶음'] == '4' else f'미보강 신규({x["원본출처"]})'
+        out.append((x, r))
+
+    rows_out = []
+    for x, r in out:
+        r['미보강묶음'] = x['묶음']
+        r['LP칸'] = lp_text(x['LP칸'])
+        old = norm_meter(x['계기번호_전'])
+        if not r.get('계기번호_전'):
+            r['계기번호_전'] = old
+        elif norm_meter(r['계기번호_전']) != old:
+            r['계기번호_전_엑셀'] = old
+        if old[:4] in HANSAN_OLD:
+            r['미보강표시'] = '한산 불량 교체'
+        ea = full_seoul(x['주소_원문'])
+        if ea and ea not in (r.get('주소'), r.get('도로명주소')):
+            r['주소_엑셀'] = ea
+        r['미보강출처'] = x['원본출처']
+        rows_out.append(r)
+
+    # one coordinate per 주소 inside this list (exact first, then list order) — a site is one marker
+    best = {}
+    for r in rows_out:
+        a = r['주소']
+        if r.get('lat') is None:
+            continue
+        ex = r.get('좌표정확도', 'exact') == 'exact'
+        if a not in best or (ex and not best[a][2]):
+            best[a] = (r['lat'], r['lng'], ex, r.get('좌표정확도'))
+    moved_c = 0
+    for r in rows_out:
+        b = best.get(r['주소'])
+        if not b:
+            continue
+        if (r.get('lat'), r.get('lng')) != (b[0], b[1]):
+            moved_c += 1
+        r['lat'], r['lng'] = b[0], b[1]
+        if b[3]:
+            r['좌표정확도'] = b[3]
+        else:
+            r.pop('좌표정확도', None)
+    print(f'coordinates unified per 주소: {moved_c} meters took the site coordinate')
+
+    # ── gates ──
+    ids = [r['계기번호'] for r in rows_out]
+    nulls = [r['계기번호'] for r in rows_out if r.get('lat') is None]
+    dupm = [m for m, c in Counter(ids).items() if c > 1]
+    src_ids = {norm_meter(x['계기번호']) for x, _ in out}
+    print(f'rows {len(rows_out):,} · sites {len({r["주소"] for r in rows_out}):,} · null coords {len(nulls)} · '
+          f'duplicate meter numbers {dupm} · source-vs-output diff {len(src_ids ^ set(ids))}')
+    bad_fmt = [m for m in ids if not METER_RE.match(m)]
+    print(f'meter number format violations (kept as is) {len(bad_fmt)} {bad_fmt[:10]}')
+    if nulls or (src_ids ^ set(ids)):
+        sys.exit('★gate failed — nothing written')
+    parts, cross = JS.split_rows(rows_out)
+    bad = JS.key_diff(rows_out, parts, CATEGORY)
+    if bad:
+        sys.exit(f'★status key gate failed {bad[:5]}')
+    files = []
+    (ROOT / 'data/mibogang').mkdir(parents=True, exist_ok=True)
+    for j, slug in JS.JISA_SLUG.items():
+        f = ROOT / OUT_TPL.replace('*', slug)
+        if parts.get(j):
+            f.write_text(dump(parts[j]), encoding='utf-8')
+            files.append(f)
+        elif f.exists():
+            f.unlink()
+    print(f'지사 files {dict((j, len(v)) for j, v in parts.items())} · cross-지사 addresses {cross}')
+    for gate in (['scripts/validate_bdju.py'], ['scripts/check_geo_gu.py', '--reverse']):
+        rc = subprocess.run([sys.executable, str(ROOT / gate[0])] + gate[1:] + [str(f) for f in files]).returncode
+        if rc:
+            for f in files:
+                f.unlink()
+            sys.exit(f'★{gate[0]} failed — output removed')
+
+    MOVED.write_text(json.dumps(moved, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    g1 = [admin_row(x, '1') for x in rows if x['묶음'] == '1']
+    g2 = [admin_row(x, '2') for x in rows if x['묶음'] == '2']
+    ADMIN_OUT.write_text(json.dumps({'기준': '1130_통합통계 미보강수량 리스트(주덕기 과장 12/15)', 'g1': g1, 'g2': g2,
+                                     'noaddr': noaddr}, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+
+    # ── report ──
+    print(f'moved off source lists: {dict(Counter(LIST_NAME[m["리스트"]] for m in moved))} '
+          f'({len({m["계기번호"] for m in moved}):,} meters)')
+    print(f'new list by 묶음 {dict(Counter(r["미보강묶음"] for r in rows_out))}')
+    print(f'new list by 원래리스트 {dict(Counter(r["원래리스트"] for r in rows_out).most_common())}')
+    sites = {}
+    for r in rows_out:
+        sites.setdefault(r['원래리스트'], set()).add(r['주소'])
+    print(f'sites by 원래리스트 {dict((k, len(v)) for k, v in sites.items())}')
+    print(f'지사 {dict(Counter(JS.jisa_of(r) for r in rows_out).most_common())}')
+    ge = Counter(cache[full_seoul(x['주소_원문'])]['method'].split('(')[0] + '·' + cache[full_seoul(x['주소_원문'])]['acc']
+                 for x, r in out if not x['지도리스트'])
+    print(f'geocode (Excel-built meters) {dict(ge.most_common())}')
+    print(f'한산 불량 교체 {sum(1 for r in rows_out if r.get("미보강표시"))}')
+    print(f'admin tables: g1 {len(g1):,} · g2 {len(g2):,} · noaddr {len(noaddr)} '
+          f'{dict(Counter(r["사유"] for r in noaddr))}')
+
+
+if __name__ == '__main__':
+    main()

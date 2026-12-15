@@ -375,15 +375,23 @@ function showDetail(address, meters, addresses, statusKeys) {
     // 상태 색상 바 업데이트 (기능 3)
     updateStatusBar(status.state);
 
-    // 지도 앱 버튼 3개 — 도로명주소로 검색
+    // 지도 앱 버튼 3개 — 도로명주소로 검색.
+    //   ★2026-12-15 공통 폴백(영준님): 도로명이 비면 지번주소, 그것도 비면 좌표(이름 = 주소)로 넘긴다.
+    //     한산교체는 도로명이 730행 전부 비어 있어 빈 검색어가 갔다(모든 리스트에 같은 규칙).
+    const navQuery = roadAddr || jibunAddr;
+    const navM = meters.find(m => m && isFinite(+m.lat) && isFinite(+m.lng) && m.lat !== null && m.lng !== null);
+    const navName = encodeURIComponent(navQuery || address || '목적지');
     document.getElementById('tmap-btn').onclick = () => {
-        window.location.href = `tmap://search?name=${encodeURIComponent(roadAddr)}`;
+        window.location.href = navQuery ? `tmap://search?name=${encodeURIComponent(navQuery)}`
+            : navM ? `tmap://route?goalname=${navName}&goalx=${+navM.lng}&goaly=${+navM.lat}` : 'tmap://';
     };
     document.getElementById('naver-btn').onclick = () => {
-        window.location.href = `nmap://search?query=${encodeURIComponent(roadAddr)}`;
+        window.location.href = navQuery ? `nmap://search?query=${encodeURIComponent(navQuery)}`
+            : navM ? `nmap://place?lat=${+navM.lat}&lng=${+navM.lng}&name=${navName}` : 'nmap://';
     };
     document.getElementById('kakao-btn').onclick = () => {
-        window.location.href = `kakaomap://search?q=${encodeURIComponent(roadAddr)}`;
+        window.location.href = navQuery ? `kakaomap://search?q=${encodeURIComponent(navQuery)}`
+            : navM ? `kakaomap://look?p=${+navM.lat},${+navM.lng}` : 'kakaomap://';
     };
 
     const btnComplete = document.getElementById('btn-complete');
@@ -609,11 +617,74 @@ function showDetail(address, meters, addresses, statusKeys) {
 
     // 지도에서 직접 추가한 개소(js/add-site.js) — '추가함' 줄 + 계기 추가 + (만든 사람·관리자) 개소 삭제
     renderAddedSiteInfo(meters);
+    // 미보강(2026-12-15) — 맨 위 '원래 리스트' 줄 + 옮겨 온 계기의 이전 기록(읽기 전용)
+    renderMibogangInfo(meters);
 
     // 계기 목록 렌더링
     renderMetersList();
 
     document.getElementById('fullpage-overlay').classList.add('active');
+}
+
+// ── 미보강(2026-12-15, 영준님) ─────────────────────────────────────────────
+//   맨 위 줄 = '원래 리스트 X'(개소 안 계기들의 원래리스트, 섞이면 '미조치 3 · 25년불가 1' 꼴).
+//   이전 기록 = 계기 행의 '이전상태키'(옛 리스트 상태키) 기록을 읽기만 한다 — 상태·누가·언제·사유·계기 체크·개별불가.
+//   ★옛 workStatus 는 지우지도 옮기지도 않는다. 새 키('주소|미보강')는 빈 상태로 시작한다. 쓰기 길 없음(전송 0).
+//   표시 규칙은 검색 읽기 전용 창(js/map.js showSearchReadOnly)과 같다.
+const MIBOGANG_STATE = { complete: '완료', fail: '불가', hold: '보류' };
+function _mbTime(v) {
+    if (typeof _searchRoTime === 'function') return _searchRoTime(v);
+    return '';
+}
+function _mbListName(key) {
+    const cat = String(key || '').split(STATUS_KEY_SEP).pop();
+    const d = (typeof DATASET_BY_CATEGORY === 'object' && DATASET_BY_CATEGORY) ? DATASET_BY_CATEGORY[cat] : null;
+    return (d && (d.uiLabel || d.statsLabel)) || cat;
+}
+function renderMibogangInfo(meters) {
+    const line = document.getElementById('detail-origin-line');
+    const box = document.getElementById('prev-records');
+    const mb = (meters || []).filter(m => m && m.category === '미보강');
+    if (line) { line.style.display = 'none'; line.textContent = ''; }
+    if (box) { box.style.display = 'none'; box.innerHTML = ''; }
+    if (!mb.length) return;
+    const cnt = {};
+    mb.forEach(m => { const k = m.원래리스트 || '미보강'; cnt[k] = (cnt[k] || 0) + 1; });
+    const names = Object.keys(cnt);
+    if (line) {
+        line.textContent = '원래 리스트 ' + (names.length === 1 ? names[0] : names.map(k => `${k} ${cnt[k]}`).join(' · '));
+        line.style.display = '';
+    }
+    if (!box) return;
+    // 옛 키 -> 그 키로 옮겨 온 이 개소의 계기들
+    const byKey = new Map();
+    mb.forEach(m => (Array.isArray(m.이전상태키) ? m.이전상태키 : []).forEach(k => {
+        if (!byKey.has(k)) byKey.set(k, []);
+        byKey.get(k).push(String(m.계기번호));
+    }));
+    if (!byKey.size) return;
+    const ws = (typeof workStatus === 'object' && workStatus) ? workStatus : {};
+    const parts = [];
+    byKey.forEach((ms, k) => {
+        const r = ws[k] || null;
+        const st = r && MIBOGANG_STATE[r.state];
+        const who = st ? [r.updatedByName || '', _mbTime(r.updatedAt)].filter(Boolean).join(' · ') : '';
+        const reason = r && (r.state === 'fail' || r.state === 'hold') ? String(r.reason || '').trim() : '';
+        const mLines = ms.map(no => {
+            const f = r && r.failedMeters && r.failedMeters[no] !== undefined ? String(r.failedMeters[no] || '').trim() : undefined;
+            const chk = r && Array.isArray(r.checkedMeters) && r.checkedMeters.includes(no);
+            const mark = f !== undefined ? `<span class="m-fail">불가${f ? ' — ' + escHtml(f) : ''}</span>`
+                : (chk ? '<span class="m-done">작업함</span>' : '');
+            return mark ? `<div class="prev-rec-meter">${escHtml(no)} ${mark}</div>` : '';
+        }).filter(Boolean).join('');
+        parts.push(`<div class="prev-rec">`
+            + `<div class="prev-rec-head">${escHtml(_mbListName(k))} <span class="prev-rec-st${st ? ' st-' + r.state : ''}">${st || '기록 없음'}</span>`
+            + (who ? ` <span class="prev-rec-who">${escHtml(who)}</span>` : '') + `</div>`
+            + (reason ? `<div class="prev-rec-reason">${r.state === 'hold' ? '보류' : '불가'} ${escHtml(reason)}</div>` : '')
+            + mLines + `</div>`);
+    });
+    box.innerHTML = `<div class="prev-records-title">이전 기록(원래 리스트) — 읽기 전용</div>` + parts.join('');
+    box.style.display = '';
 }
 
 // 지금 열린 개소가 지도에서 직접 추가한 개소면 그 자리 행(_addedSite)을 돌려준다.
@@ -1328,6 +1399,22 @@ function renderMetersList() {
             if (meter.LP1 || meter.LP2) subParts.push(`LP1 ${escHtml(meter.LP1 || '-')} · LP2 ${escHtml(meter.LP2 || '-')}`);
             if (meter.동호수) subParts.push(`<span style="font-weight:700;">동호수 ${escHtml(meter.동호수)}</span>`);
             // 비고('하자 대상 한산 계기(교체 완료됨)')는 위 공통 칸(파랑 비고)이 이미 찍는다
+        }
+        // 14) 미보강(2026-12-15) — KDN 통합통계 미보강 엑셀 값 + 원래 리스트 칸. 원래 리스트가 섞인 개소만 계기마다 원래 리스트를 단다
+        //   (하나면 맨 위 줄로 충분). 철거계기(엑셀 '구')는 위 공통 칸이 '철거계기' 로 이미 찍는다.
+        if (meter.category === '미보강') {
+            const _mbOrig = new Set((currentMeters || []).filter(m => m && m.category === '미보강').map(m => m.원래리스트));
+            if (_mbOrig.size > 1 && meter.원래리스트) subParts.push(`원래 ${escHtml(meter.원래리스트)}`);
+            if (meter.미보강표시) subParts.push(`<span style="font-weight:700;">${escHtml(meter.미보강표시)}</span>`);
+            if (meter.LP칸) subParts.push(`<span style="font-weight:700;">${escHtml(meter.LP칸)}</span>`);
+            if (meter.계기번호_전_엑셀) subParts.push(`엑셀 철거계기 ${escHtml(meter.계기번호_전_엑셀)}`);
+            // 미조치에서 온 계기 — 그 리스트 원본 칸(위 6.7 과 같은 칸)
+            if (meter.LP수신) subParts.push(`LP 하루 수신 ${escHtml(meter.LP수신)}`);
+            if (meter['상 구분']) subParts.push(escHtml(meter['상 구분']));
+            if (meter['계약종별'] && !meter.대장출처) subParts.push(escHtml(meter['계약종별']));
+            if (meter['계약상태']) subParts.push(`계약상태 ${escHtml(meter['계약상태'])}`);
+            if (meter.미설치개소) subParts.push(`변대주 미설치 개소 ${escHtml(meter.미설치개소)}`);
+            if (meter.주소_엑셀) subParts.push(`엑셀 주소 ${escHtml(meter.주소_엑셀)}`);
         }
         const subDetails = subParts.length ? `<div class="meter-sub-details">${subParts.join(' · ')}</div>` : '';
         // LP 7일치 표 — 값이 하나도 없으면 빈 문자열이라 아무것도 안 그린다.

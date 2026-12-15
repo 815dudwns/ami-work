@@ -90,6 +90,14 @@ const DATASET_REGISTRY = [
     //   생성 scripts/build_hansan_data.py
     { code: 'e', file: './data/hansan-data.json', category: '한산교체', label: null, uiLabel: '한산교체',
       statsLabel: '한산교체', defaultOn: true, markerColor: 'hansan' },
+    // 미보강(2026-12-15, 영준님) — 주덕기 과장 12/15 '1130_통합통계 미보강수량 리스트'(KDN 통합통계상 아직 보강 안 된 계기)
+    //   중 우리 리스트에 있으나 미작업(묶음 3·25불가 편입)과 우리가 받은 적 없는 영업 교체(묶음 4). 합동·한산교체에 지금 있는
+    //   계기는 그쪽에 그대로 둔다. ★공개(전 작업 계정, kmtest 제외) — 미조치·25리스트는 관리자 전용 그대로.
+    //   다른 리스트에서 온 계기는 원래 행의 칸을 전부 물려받고 '원래리스트'·'이전상태키'(옛 기록 읽기 전용, js/detail.js)를 더한다.
+    //   상태키 '주소|미보강'(새로 시작 — 옛 workStatus 는 지우지도 옮기지도 않는다). 마커 = 기본 초록(예전 미조치 색).
+    //   생성 scripts/build_mibogang_data.py · 원래 리스트에서 떼기 scripts/mibogang_moved.py(미조치·25 빌더 영구 축).
+    { code: 'b', fileByJisa: './data/mibogang/*.json', category: '미보강', label: null, uiLabel: '미보강',
+      statsLabel: '미보강', defaultOn: true },
     // 재방문은 2026-09-09 리스트업에서 폐기했다. 주소 단위 workStatus 로 '재' 를 붙이던 목록이라
     //   한 계기 완료가 그 주소 전체에 '재' 를 씌웠다(창천동 5-49 20계기 전건 오탐). 계기 단위로 다시
     //   세니 127건 중 재방문으로 남을 것이 하나도 없었다 — 82건은 애초에 미착수(실효), 43건은 이미 처리됨.
@@ -192,6 +200,7 @@ const DATASET_REGISTRY = [
     //   ★지사별 파일(2026-11-08) — 58MB 한 파일을 매번 통째로 해석하던 것이 첫 진입을 멈췄다. 고른 지사 파일만 받는다.
     { code: 'c', fileByJisa: './data/michochi/*.json', category: '미조치', label: null, uiLabel: '미조치', menuOrder: -1,
       statsLabel: '미조치', archivesGlob: 'data/michochi-completed-archive-*.json', deferred: true,
+      markerColor: 'michochi',   // ★2026-12-15 남색 — 기본 초록은 새 공개 리스트 미보강이 가져갔다
       allowGroup: 'owner', statsEvenIfGroup: true,   // ★2026-12-08 당분간 비공개(관리자만) — 되돌리기 = 이 줄 삭제
       // ★마커 위 PLC / IoT 글씨(2026-11-10 영준님 "위에 plc / iot 글씨"). 둘 다 있으면 'PLC·IoT'. 상세엔 추가 없음.
       //   2026-12-02 HPGP 도 이 리스트로 와서 'HPGP' 글씨(섞이면 이어붙임, 예 'PLC·HPGP').
