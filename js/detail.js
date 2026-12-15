@@ -702,10 +702,11 @@ function updateStatusBar(state) {
     const bar = document.getElementById('status-bar');
     if (!bar) return;
 
+    // CALM 톤(2026-12-15) — 세이지·보류색·불가색(css/calm.css 토큰과 같은 값)
     const colorMap = {
-        complete: '#10b981',
-        hold:     '#3b82f6',
-        fail:     '#ef4444',
+        complete: '#6B7F6E',
+        hold:     '#6F86A3',
+        fail:     '#B26B63',
     };
 
     if (state === 'pending' || !colorMap[state]) {

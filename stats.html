@@ -10,17 +10,17 @@
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
-    <script src="js/fb-config.js?v=20261215d"></script>
-    <script src="js/secure-data.js?v=20261215d"></script>
-    <script src="js/auth.js?v=20261215d"></script>
-    <script src="js/config.js?v=20261215d"></script>
-    <script src="js/utils.js?v=20261215d"></script>
+    <script src="js/fb-config.js?v=20261215e"></script>
+    <script src="js/secure-data.js?v=20261215e"></script>
+    <script src="js/auth.js?v=20261215e"></script>
+    <script src="js/config.js?v=20261215e"></script>
+    <script src="js/utils.js?v=20261215e"></script>
     <!-- 상태키 규칙(네임스페이스 카테고리 목록)의 단일 출처. 지도와 같은 파일을 쓴다. -->
     <!-- datasets.js 먼저 — status-key.js 가 레지스트리로 네임스페이스·키 카테고리를 만든다(2026-11-10) -->
-    <script src="js/datasets.js?v=20261215d"></script>
-    <script src="js/status-key.js?v=20261215d"></script>
-    <script src="js/idb.js?v=20261215d"></script>
-    <script src="js/ws-format.js?v=20261215d"></script>
+    <script src="js/datasets.js?v=20261215e"></script>
+    <script src="js/status-key.js?v=20261215e"></script>
+    <script src="js/idb.js?v=20261215e"></script>
+    <script src="js/ws-format.js?v=20261215e"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
         body { font-family: -apple-system, 'Noto Sans KR', sans-serif; background: #f3f4f6; min-height: 100vh; padding-bottom: 40px; color: #1f2937; }
@@ -107,6 +107,54 @@
         .empty { text-align: center; color: #9ca3af; padding: 24px 8px; font-size: 13px; }
         .err { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 10px; padding: 12px; margin-bottom: 14px; font-size: 13px; }
         .loading { text-align: center; color: #6b7280; padding: 32px; font-size: 14px; }
+    </style>
+    <!-- CALM 톤(2026-12-15) — 토큰은 css/calm.css, 통계 화면 덮어쓰기는 아래 블록. 되돌리기 = 이 두 줄 빼기 -->
+    <link rel="stylesheet" href="css/calm.css?v=20261215e">
+    <style>
+        body { background: var(--c-ivory); color: var(--c-ink); }
+        .header { background: var(--c-ivory); color: var(--c-ink); padding: 14px 16px 8px; }
+        .header a { color: var(--c-ink2); display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px;
+                    background: var(--c-card); border: 1px solid var(--c-line); font-weight: 600; }
+        .header h1 { font-size: 18px; color: var(--c-ink); }
+        .date-bar, .summary, .card { background: var(--c-card); border-radius: 20px; box-shadow: var(--c-shadow); }
+        .date-bar input { height: 44px; border-radius: 999px; border: 1px solid var(--c-line); background: #fff; padding: 0 16px; color: var(--c-ink); }
+        .date-bar button { min-height: 44px; border-radius: 999px; border: 1px solid var(--c-line); background: #fff; color: var(--c-ink2); padding: 0 14px; }
+        .date-bar button:active { background: var(--c-track); }
+        .date-bar .btn-refresh { background: var(--c-sage); border-color: var(--c-sage); color: #fff; }
+        .summary-item { border-radius: 16px; }
+        .summary-item .label, .summary-item .sub { color: var(--c-ink2); }
+        .si-complete { background: var(--c-mist); } .si-complete .value { color: var(--c-sage-d); }
+        .si-hold { background: var(--c-hold-bg); } .si-hold .value { color: var(--c-hold); }
+        .si-fail { background: var(--c-fail-bg); } .si-fail .value { color: var(--c-fail); }
+        .si-sites { background: #EFEAE2; } .si-sites .value { color: var(--c-ink); }
+        .si-meters { background: #EFEAE2; } .si-meters .value { color: var(--c-ink); }
+        .type-row { border-top-color: var(--c-line); }
+        .type-chip { background: #fff; border: 1px solid var(--c-line); color: var(--c-ink2); }
+        .type-chip b { color: var(--c-ink); }
+        .tabs { background: var(--c-track); border-radius: 999px; }
+        .tab-btn { border-radius: 999px; color: var(--c-ink2); min-height: 40px; }
+        .tab-btn.active { background: #fff; color: var(--c-ink); box-shadow: 0 2px 6px rgba(90,80,60,.12); }
+        .card-title { color: var(--c-ink); }
+        .card-title .count { color: var(--c-ink2); }
+        .list-btn { min-height: 36px; border: 1px solid var(--c-line); color: var(--c-ink2); }
+        .list-btn.active { background: var(--c-sage); border-color: var(--c-sage); color: #fff; }
+        .list-btn.done { background: var(--c-ivory); color: #A49B8F; border-color: var(--c-line); }
+        .list-btn.done.active { background: var(--c-ink2); border-color: var(--c-ink2); color: #fff; }
+        .list-count, .list-grp { color: var(--c-ink2); }
+        th, td { border-bottom-color: var(--c-line); }
+        th { background: var(--c-card); color: var(--c-ink2); }
+        td.sites, td.meters { color: var(--c-ink); }
+        td.complete { color: var(--c-sage-d); }
+        td.hold { color: var(--c-hold); }
+        td.fail { color: var(--c-fail); }
+        td.types { color: var(--c-ink2); } td.types b { color: var(--c-ink); }
+        tr.total-row { background: var(--c-ivory); }
+        tr.total-row td { border-top-color: var(--c-sand); }
+        tr.br-row { background: #EFEAE2; } tr.br-row td { border-top-color: var(--c-line); }
+        tr.br-row td.name .tg { color: var(--c-sage-d); }
+        tr.gu-row td.name { color: var(--c-ink2); }
+        .empty, .loading { color: var(--c-ink2); }
+        .err { background: var(--c-fail-bg); color: var(--c-fail); border-color: var(--c-fail-line); border-radius: 18px; }
     </style>
 </head>
 <body>
@@ -859,7 +907,7 @@ function renderBranchTable(rows, total) {
     //   그렇다고 빼기만 하면 불가가 얼마나 쌓였는지 화면에서 사라져 둘 다 보여준다.
     const rateOf = m => { const a = allMeters(m); return a ? (m.complete / a * 100).toFixed(1) : '0.0'; };
     const rateNetOf = m => { const a = allMeters(m) - m.fail; return a > 0 ? (m.complete / a * 100).toFixed(1) : '0.0'; };
-    const rateCell = m => `<b style="color:#1d4ed8;">${rateNetOf(m)}%</b>`
+    const rateCell = m => `<b style="color:#55685A;">${rateNetOf(m)}%</b>`
         + `<div style="font-size:10px;color:#9ca3af;font-weight:500;">불가포함 ${rateOf(m)}%</div>`;
     const cell = (s, m) => `${s ? s.toLocaleString() : '<span style="color:#d1d5db">-</span>'}${s ? `<div style="font-size:10px;color:#9ca3af;font-weight:500;">${m.toLocaleString()}</div>` : ''}`;
     const bodyRow = (name, agg, cls, br) => {

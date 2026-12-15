@@ -530,6 +530,20 @@ function formatWorkDay(v) {
     return s.length === 8 ? s.slice(4) : s;
 }
 
+// 리스트 마커 색 — 실제 마커와 같은 css 규칙(.custom-marker.<markerColor> .pin-body, 없으면 green)을 그려 보고 읽는다.
+function markerColorOf(d) {
+    try {
+        const wrap = document.createElement('div');
+        wrap.className = 'custom-marker ' + (d.markerColor || 'green');
+        wrap.style.cssText = 'position:absolute;left:-9999px;top:-9999px;';
+        wrap.innerHTML = '<svg><path class="pin-body" d="M0 0"/></svg>';
+        document.body.appendChild(wrap);
+        const c = getComputedStyle(wrap.querySelector('.pin-body')).fill;
+        wrap.remove();
+        return c && c !== 'none' ? c : '';
+    } catch (e) { return ''; }
+}
+
 // 카테고리 토글 패널 — DATASETS 기반 동적 생성 + 토글/외부클릭/ESC 처리
 function populateCategoryFilter() {
     const panel = document.getElementById('category-panel');
@@ -568,6 +582,9 @@ function populateCategoryFilter() {
         cb.addEventListener('change', onCategoryChange);
         lbl.appendChild(cb);
         lbl.appendChild(document.createTextNode(d.uiLabel));
+        // 줄 끝 점 = 그 리스트 마커 색(CALM 톤 2026-12-15). 색은 css/marker.css 에서 읽는다 — 표를 따로 두지 않는다.
+        const dotC = markerColorOf(d);
+        if (dotC) { const dot = document.createElement('span'); dot.className = 'cat-dot'; dot.style.background = dotC; lbl.appendChild(dot); }
         panel.appendChild(lbl);
 
         // 날짜 트리 — dateField 가 있는 데이터셋만. 목록은 데이터에서 뽑는다(하드코딩 금지).

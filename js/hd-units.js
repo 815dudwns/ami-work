@@ -104,8 +104,8 @@ function hdInfoShow(g, onZoom) {
     if (!el) {
         el = document.createElement('div');
         el.id = 'hd-info';
-        el.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:30;background:#fff;'
-            + 'border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.25);padding:10px 14px;font-size:14px;min-width:240px;white-space:nowrap;';
+        el.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:30;background:#FBF8F3;color:#1F2A22;'
+            + 'border-radius:20px;box-shadow:0 8px 24px rgba(60,50,40,.18);padding:14px 16px;font-size:14px;min-width:240px;white-space:nowrap;';   // CALM 톤(2026-12-15)
         document.body.appendChild(el);
     }
     const left = g.n - g.c - g.f;
@@ -113,11 +113,11 @@ function hdInfoShow(g, onZoom) {
     const add = (txt, css) => { const d = document.createElement('div'); d.textContent = txt; if (css) d.style.cssText = css; el.appendChild(d); return d; };
     add(g.name, 'font-weight:700;margin-bottom:4px');
     add(`계기 ${g.n} · 완료 ${g.c} · 불가 ${g.f} · 남음 ${left}`);
-    add(`진행률 ${g.n ? Math.round((g.c + g.f) * 100 / g.n) : 0}%`, 'color:#666');
+    add(`진행률 ${g.n ? Math.round((g.c + g.f) * 100 / g.n) : 0}%`, 'color:#5E6A61');
     const row = add('', 'margin-top:8px;display:flex;gap:6px;justify-content:flex-end');
-    const btn = (t, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.style.cssText = 'padding:4px 10px'; b.onclick = fn; row.appendChild(b); };
+    const btn = (t, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.style.cssText = 'min-height:40px;padding:0 16px;border-radius:999px;border:1px solid #E6E0D6;background:' + (t === '확대' ? '#6B7F6E;color:#fff;border-color:#6B7F6E' : '#fff;color:#1F2A22') + ';font-size:13.5px;font-weight:700;font-family:inherit'; b.onclick = fn; row.appendChild(b); };
     btn('확대', () => { hdInfoHide(); onZoom(); });
     btn('닫기', hdInfoHide);
-    if (g.hd) add(HD_ATTRIBUTION, 'margin-top:6px;font-size:10px;color:#999;white-space:normal;max-width:260px');
+    if (g.hd) add(HD_ATTRIBUTION, 'margin-top:6px;font-size:10px;color:#A49B8F;white-space:normal;max-width:260px');
     el.style.display = '';
 }

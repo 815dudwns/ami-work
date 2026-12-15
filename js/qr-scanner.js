@@ -235,6 +235,10 @@ const QrScanner = (() => {
         debugLog('폴백: facingMode environment 시도');
         _stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
       } catch (e2) {
+        // 권한 거부(설치 앱은 처음 한 번 묻는다) — 고치는 길을 알려 준다(2026-12-15)
+        if (e2 && (e2.name === 'NotAllowedError' || e2.name === 'SecurityError')) {
+          return showError('카메라 권한이 꺼져 있습니다 — 크롬 주소창 왼쪽 자물쇠(또는 앱 정보) > 권한 > 카메라를 허용한 뒤 다시 누르세요');
+        }
         return showError('카메라 접근 실패: ' + (e2?.message||e2));
       }
     }

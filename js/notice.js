@@ -58,11 +58,12 @@ function _el(tag, css, text) {
     return e;
 }
 
+// ★CALM 톤(2026-12-15) — 아이보리 바탕·카드·알약(css/calm.css 토큰과 같은 값). 동작은 그대로.
 function _noticeBlock(n, first) {
-    const box = _el('div', 'padding:14px 0;border-bottom:1px solid #e5e7eb;');
-    box.appendChild(_el('div', 'font-size:12px;color:#6b7280;margin-bottom:4px;', n.date || ''));
-    box.appendChild(_el('div', `font-size:${first ? 18 : 15}px;font-weight:800;color:#111827;margin-bottom:8px;`, n.title || ''));
-    box.appendChild(_el('div', 'font-size:14px;line-height:1.6;color:#1f2937;white-space:pre-wrap;word-break:keep-all;', n.body || ''));
+    const box = _el('div', 'margin-top:10px;padding:16px 18px;background:#FBF8F3;border-radius:20px;box-shadow:0 4px 14px rgba(90,80,60,.07);');
+    box.appendChild(_el('div', 'font-size:12px;color:#5E6A61;margin-bottom:4px;', n.date || ''));
+    box.appendChild(_el('div', `font-size:${first ? 18 : 15}px;font-weight:800;color:#1F2A22;margin-bottom:8px;`, n.title || ''));
+    box.appendChild(_el('div', 'font-size:14px;line-height:1.6;color:#1F2A22;white-space:pre-wrap;word-break:keep-all;', n.body || ''));
     return box;
 }
 
@@ -70,19 +71,19 @@ function openNotices() {
     if (typeof closeAppMenu === 'function') closeAppMenu();
     let ov = document.getElementById('notice-overlay');
     if (ov) ov.remove();
-    ov = _el('div', 'position:fixed;inset:0;z-index:10000;background:#fff;display:flex;flex-direction:column;');
+    ov = _el('div', 'position:fixed;inset:0;z-index:10000;background:#F4EFE8;display:flex;flex-direction:column;');
     ov.id = 'notice-overlay';
-    const head = _el('div', 'display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #e5e7eb;');
-    head.appendChild(_el('div', 'font-size:17px;font-weight:800;color:#111827;', '공지'));
-    const x = _el('button', 'border:none;background:#f3f4f6;border-radius:8px;padding:8px 14px;font-size:14px;font-weight:700;color:#111827;', '닫기');
+    const head = _el('div', 'display:flex;align-items:center;justify-content:space-between;padding:16px 16px 8px;');
+    head.appendChild(_el('div', 'font-size:18px;font-weight:800;color:#1F2A22;', '공지'));
+    const x = _el('button', 'border:1px solid #E6E0D6;background:#FBF8F3;border-radius:999px;min-height:44px;padding:0 18px;font-size:14px;font-weight:700;color:#1F2A22;', '닫기');
     x.type = 'button';
     x.onclick = closeNotices;
     head.appendChild(x);
     ov.appendChild(head);
-    const body = _el('div', 'flex:1;overflow-y:auto;padding:0 16px 24px;');
-    if (!_notices.length) body.appendChild(_el('div', 'padding:24px 0;color:#6b7280;', '공지가 없습니다.'));
+    const body = _el('div', 'flex:1;overflow-y:auto;padding:0 12px 24px;');
+    if (!_notices.length) body.appendChild(_el('div', 'padding:24px 6px;color:#5E6A61;', '공지가 없습니다.'));
     _notices.forEach((n, i) => {
-        if (i === 1) body.appendChild(_el('div', 'margin-top:18px;font-size:12px;font-weight:700;color:#9ca3af;', '지난 공지'));
+        if (i === 1) body.appendChild(_el('div', 'margin:20px 6px 0;font-size:12px;font-weight:700;color:#5E6A61;', '지난 공지'));
         body.appendChild(_noticeBlock(n, i === 0));
     });
     ov.appendChild(body);
