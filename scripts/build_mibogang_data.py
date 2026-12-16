@@ -269,8 +269,8 @@ def list_rows_any(cats):
     by = {}
     for cat in cats:
         d = next(x for x in D.DATASETS if x.get('category') == cat)
-        for f in D.dataset_files(d):
-            p = ROOT / f
+        # 지도 파일 먼저, 그다음 완료 아카이브(2026-12-16 — 합동 완료 개소를 아카이브로 옮긴 뒤에도 같은 원래 행을 찾게)
+        for p in [ROOT / f for f in D.dataset_files(d)] + [Path(x) for x in D.archive_paths(d['code'])]:
             if not p.exists():
                 continue
             for r in json.loads(p.read_text(encoding='utf-8')):
@@ -371,9 +371,102 @@ def _ok(field, v):
         return bool(_RE_NAME.search(v))
     if field == '변대주번호':
         return bool(_RE_NUM8.match(v.upper()))
-    if field == 'DCUID':
-        return bool(_RE_DCU10.match(v.upper()))
+    if field == 'DCUID':     # 2026-12-16: DCU 후보는 대장(dcu_master)에 있는 값만 — KDN 'DCU ID' 칸의 LTE 번호를 막는다
+        return bool(_RE_DCU10.match(v.upper())) and v.upper() in _dcu_master_ids()
     return True
+
+
+_DM_IDS = None
+_RE_LTE_IN_DCU = re.compile(r'^([0-9]{10}|(4764|47S3|G1S3)[0-9]{7})$')   # = scripts/validate_bdju.py LTE_IN_DCU
+
+
+def _dcu_master_ids():
+    global _DM_IDS
+    if _DM_IDS is None:
+        import sqlite3
+        con = sqlite3.connect(ROOT / 'data/ami.db')
+        _DM_IDS = {str(d).strip().upper() for (d,) in con.execute('SELECT DCU_ID FROM dcu_master') if d}
+        con.close()
+    return _DM_IDS
+
+
+def add_dcu_comm(rows_out):
+    """DCUID 가 대장에 있는데 DCU통신방식이 빈 행에 대장 인입망통신방식을 싣는다(2026-12-16 상세 띠 LTE/IoT/PLC/HPGP 판정 1순위).
+    대장출처 행(대장 묶음을 통째로 가진 행)은 건드리지 않는다."""
+    import sqlite3
+    con = sqlite3.connect(ROOT / 'data/ami.db')
+    comm = {str(d).strip().upper(): ws(c) for d, c in con.execute('SELECT DCU_ID, 인입망통신방식 FROM dcu_master') if d}
+    con.close()
+    st = Counter()
+    for r in rows_out:
+        d = _clean(r.get('DCUID')).upper()
+        if d and not r.get('대장출처') and not _clean(r.get('DCU통신방식')) and comm.get(d):
+            r['DCU통신방식'] = comm[d]
+            st[f'DCU통신방식 {comm[d]}'] += 1
+    return st
+
+
+BULGA_TABLE = '모뎀설치불가개소'      # awms 모뎀설치불가개소 엑셀(KDN) — 최신 snapshot 만 본다
+
+
+def latest_bulga():
+    """계기번호 -> (사유, 상세, 작업일자) — 모뎀설치불가개소 최신 snapshot. (snapshot, dict)"""
+    import sqlite3
+    con = sqlite3.connect(ROOT / 'data/ami.db')
+    snap = con.execute(f'SELECT MAX(snapshot) FROM "{BULGA_TABLE}"').fetchone()[0]
+    got = {}
+    for m, a, b, d in con.execute(f'SELECT 계기번호_norm, "불가,철거사유", "불가,철거상세사유", 작업일자 FROM "{BULGA_TABLE}" '
+                                  'WHERE snapshot=? ORDER BY 작업일자 DESC', (snap,)):
+        m = norm_meter(m)
+        if m and m not in got:
+            got[m] = (ws(a), ws(b), ws(d))
+    con.close()
+    return snap, got
+
+
+WS_BULGA = INBOX / 'ws_bulga.json'    # 설치불가 계기의 이전상태키 workStatus(state·updatedAt·updatedByName 만, 읽기 전용 GET 캐시)
+
+
+def ws_states(keys):
+    """상태키 -> {state, updatedAt, updatedByName} | None. 캐시에 없는 키만 읽기 전용 GET(쓰기 0) 하고 캐시에 더한다."""
+    import urllib.parse
+    import urllib.request
+    from concurrent.futures import ThreadPoolExecutor
+    cache = json.loads(WS_BULGA.read_text(encoding='utf-8')) if WS_BULGA.exists() else {}
+    need = sorted(set(keys) - set(cache))
+    if need:
+        from fb_rest import authed
+        from status_key import encode_key
+
+        def get(k):
+            u = f'{WS_URL}/{urllib.parse.quote(encode_key(k), safe="")}.json'
+            v = json.load(urllib.request.urlopen(authed(u), timeout=60))
+            return k, ({f: v.get(f) for f in ('state', 'updatedAt', 'updatedByName')} if isinstance(v, dict) else None)
+        with ThreadPoolExecutor(6) as ex:
+            cache.update(dict(ex.map(get, need)))
+        WS_BULGA.write_text(json.dumps(cache, ensure_ascii=False, indent=0), encoding='utf-8')
+    return cache
+
+
+def short_addr(a):
+    """'서울특별시 마포구 상암동 34-0' -> '상암동 34-0'"""
+    return re.sub(r'^(서울특별시|서울)\s+\S+구\s+', '', ws(a))
+
+
+def strip_lte_dcu(rows_out):
+    """DCUID 칸의 LTE 모뎀 번호(LTE_IV 숫자 10 · LTE 11)를 비운다 — 영준님 12/16 "그것은 위에 변대주 필드에서 빼기로 했어".
+    값은 추적용 칸 LTE장치(화면 안 씀)에 둔다. 그 값 앞 8 로 계산된 변대주번호도 비운다. 이름·인입주는 그대로."""
+    st = Counter()
+    for r in rows_out:
+        d = _clean(r.get('DCUID')).upper()
+        if d and _RE_LTE_IN_DCU.match(d):
+            r['LTE장치'] = d
+            r['DCUID'] = ''
+            st['DCUID LTE 번호 비움'] += 1
+            if _clean(r.get('변대주번호')).upper() == d[:8]:
+                r['변대주번호'] = ''
+                st['같이 비운 변대주번호'] += 1
+    return st
 
 
 _our_idx = None
@@ -440,7 +533,7 @@ def fill_detail(rows_out):
             return None
         d = _clean(q[2]).upper()
         return {'인입주': _clean(q[0]), '변대주': _clean(q[1]), 'DCUID': d,
-                '변대주번호': d[:8] if _RE_DCU10.match(d) else '', '상호': _clean(q[3]) or _clean(q[4])}
+                '변대주번호': d[:8] if _ok('DCUID', d) else '', '상호': _clean(q[3]) or _clean(q[4])}
 
     def modem(table, m):
         try:
@@ -476,6 +569,10 @@ def fill_detail(rows_out):
         locked = {'변대주', '변대주번호', 'DCUID'} if r.get('대장출처') else set()
         filled, src_used, sides = {}, set(), set()
         for name, side, vals in cands:
+            lv = str(vals.get('DCUID') or '').upper()
+            if side == 'new' and _RE_LTE_IN_DCU.match(lv) and not r.get('LTE장치') and not _clean(r.get('DCUID')):
+                r['LTE장치'] = lv          # 자료의 'DCU ID' 칸에 온 LTE 번호 — DCU 칸엔 안 넣고 추적용으로만(화면 안 씀, 통신방식 LTE 판정)
+                st['LTE장치 기록'] += 1
             for f in FILL_FIELDS:
                 if f in locked or f in filled or _clean(r.get(f)):
                     continue
@@ -560,7 +657,7 @@ def fill_v1(rows_out):
             name = _nows(_clean(r.get('변대주')))
             d, how = '', ''
             v10 = v['DCUID'] if len(v['DCUID']) == 10 else ''      # 11자리는 DCU 가 아니라 LTE 모뎀(아래)
-            if v10 and _RE_DCU10.match(v10) and name and dm_id.get(v['DCUID']) == name:
+            if v10 and _ok('DCUID', v10) and name and dm_id.get(v['DCUID']) == name:
                 d, how = v10, 'DCU v1 값'
             elif name and len(dm_name.get(name, ())) == 1:
                 d, how = next(iter(dm_name[name])), 'DCU 대장 변대주명'
@@ -679,7 +776,11 @@ def build(sel, snap, order, cache, JS):
         r['미보강출처'] = x['원본출처']
         rows_out.append(r)
 
-    # one coordinate per 주소 inside this list (exact first, then list order) — a site is one marker
+    return (rows_out, out, moved, noaddr, unify_coords(rows_out))
+
+
+def unify_coords(rows_out):
+    """one coordinate per 주소 inside this list (exact first, then list order) — a site is one marker"""
     best = {}
     for r in rows_out:
         if r.get('lat') is None:
@@ -698,7 +799,7 @@ def build(sel, snap, order, cache, JS):
             r['좌표정확도'] = b[3]
         else:
             r.pop('좌표정확도', None)
-    return rows_out, out, moved, noaddr, moved_c
+    return moved_c
 
 
 def gate_and_write(rows_out, out, category, tpl, JS):
@@ -783,8 +884,44 @@ def main():
 
     rows_out, out, moved, noaddr, mc = build(tg, snap, SRC_ORDER, cache, JS)
     print(f'[미보강] coordinates unified per 주소: {mc} · 아카이브·리스트 키 더한 행 {add_archive_keys(rows_out)}')
+    print(f'[미보강] DCU 칸 LTE 번호 {dict(strip_lte_dcu(rows_out))}')
     print(f'[미보강] 빈 상세 채우기 {dict(sorted(fill_detail(rows_out).items()))}')
     print(f'[미보강] v1 빈 칸 채우기 {dict(sorted(fill_v1(rows_out).items()))}')
+    print(f'[미보강] DCU 통신방식 싣기 {dict(add_dcu_comm(rows_out))}')
+    # 영구 축(2026-12-16 영준님 "불가 내역 리스트를 받았잖아, 그러면 제외해야지") — 최신 설치불가 스냅숏 계기는 미보강(공개)에서
+    #   빼서 미보강(불가)로. 행 정보·전 리스트·이전상태키 그대로, 불가 사유 = 설치불가 사유 / 상세, 출처 = '26년 설치불가(MM/DD)'.
+    b_snap, b_got = latest_bulga()
+    b_tag = f'26년 설치불가({b_snap[4:6]}/{b_snap[6:8]})'
+    cand = [r for r in rows_out if norm_meter(r.get('계기번호')) in b_got]
+    # ★추가 4(영준님 "조은규 건은 이동한 거라며") — 지도에서 불가를 친 곳의 주소가 지금 행 주소와 다르면 계기가 옮겨 간 것:
+    #   미보강(공개)에 남기고 작업자 줄에 전 주소(불가전주소). 같은 주소에서 불가 · 지도 불가 기록 없음 = 옮김.
+    wsd = ws_states([k for r in cand for k in (r.get('이전상태키') or [])])
+    to_f, stay = [], []
+    for r in cand:
+        fails = [k for k in (r.get('이전상태키') or []) if (wsd.get(k) or {}).get('state') == 'fail']
+        here = {re.sub(r'\s+', '', ws(r.get(f))) for f in ('주소', '지번주소', '도로명주소') if r.get(f)}
+        if fails and not any(re.sub(r'\s+', '', k.split('|')[0]) in here for k in fails):
+            r['불가전주소'] = short_addr(fails[0].split('|')[0])
+            stay.append(r)
+        else:
+            to_f.append(r)
+    to_f_ids = {id(r) for r in to_f}
+    rows_out = [r for r in rows_out if id(r) not in to_f_ids]
+    out_f = [(x, r) for x, r in out if id(r) in to_f_ids]
+    out = [(x, r) for x, r in out if id(r) not in to_f_ids]
+    for r in to_f:
+        a_, b_, d_ = b_got[norm_meter(r['계기번호'])]
+        r['불가사유'], r['불가상세'] = a_, b_
+        r['미보강출처'] = b_tag
+        r['설치불가일'] = d_[:10]
+    print(f'[미보강] 설치불가 {b_snap} 에 있는 계기 {len(cand)} — 미보강(불가)로 옮김 {len(to_f)} 계기 · '
+          f'{len({r["주소"] for r in to_f})} 주소 · 불가 친 주소가 달라 남김 {len(stay)} · 남은 미보강 {len(rows_out):,}')
+    (INBOX / 'bulga_move_20261216.json').write_text(json.dumps(
+        {'옮김': [{'계기번호': r['계기번호'], '주소': r['주소'], '설치불가': ' / '.join(x for x in (r['불가사유'], r['불가상세']) if x),
+                   '설치불가일': r['설치불가일']} for r in to_f],
+         '남김': [{'계기번호': r['계기번호'], '주소': r['주소'], '불가전주소': r['불가전주소'],
+                   '설치불가': ' / '.join(x for x in b_got[norm_meter(r['계기번호'])][:2] if x)} for r in stay]},
+        ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     gate_and_write(rows_out, out, CATEGORY, OUT_TPL, JS)
     MOVED.write_text(json.dumps(moved, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     print(f'moved off source lists: {dict(Counter(LIST_NAME[m["리스트"]] for m in moved))} '
@@ -796,8 +933,10 @@ def main():
     for code, a in ADMIN_LISTS.items():
         r_out, o, _mv, na, mc = build(adm_sel[code], adm_snap, ADMIN_SRC_ORDER, cache, JS)
         print(f'[{a["category"]}] 아카이브·리스트 키 더한 행 {add_archive_keys(r_out)}')
+        print(f'[{a["category"]}] DCU 칸 LTE 번호 {dict(strip_lte_dcu(r_out))}')
         print(f'[{a["category"]}] 빈 상세 채우기 {dict(sorted(fill_detail(r_out).items()))}')
         print(f'[{a["category"]}] v1 빈 칸 채우기 {dict(sorted(fill_v1(r_out).items()))}')
+        print(f'[{a["category"]}] DCU 통신방식 싣기 {dict(add_dcu_comm(r_out))}')
         all_noaddr += na
         lists_txt = {x['계기번호']: ' · '.join(f"{LIST_NAME.get(l['리스트'], l['리스트'])}"
                                               f"{' ' + STATE_KO[l['상태']] if l.get('상태') in STATE_KO else ''}"
@@ -815,6 +954,17 @@ def main():
                         r['11/30 이전 완료'] = True
                 if aw.get(r['계기번호']):
                     r['awms등록'] = True
+        if code == 'f' and to_f:
+            r_out += to_f
+            o += out_f
+            mc += unify_coords(r_out)
+        if code == 'd':
+            both = sorted({r['계기번호'] for r in r_out if norm_meter(r['계기번호']) in b_got})
+            (INBOX / 'done_and_bulga.json').write_text(json.dumps(
+                [{'계기번호': m, '설치불가': ' / '.join(x for x in b_got[norm_meter(m)][:2] if x),
+                  '설치불가일': b_got[norm_meter(m)][2][:10]} for m in both], ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+            print(f'[{a["category"]}] 설치불가 {b_snap} 에도 있는 계기(옮기지 않음, 목록만) {len(both)} -> '
+                  f'{INBOX.relative_to(ROOT)}/done_and_bulga.json')
         print(f'[{a["category"]}] coordinates unified per 주소: {mc}')
         gate_and_write(r_out, o, a['category'], a['out'], JS)
         report(a['category'], r_out, o, cache)

@@ -133,7 +133,8 @@ const DATASET_REGISTRY = [
     //   ★2026-11-22 완료 개소를 완료 아카이브로(영준님 "합동 완료된 리스트는 완료 아카이브에 넣어 놓자") —
     //     scripts/archive_done_sites.py --only h, 완료(complete)만(불가·보류는 지도에 남김).
     //     빌더는 그 아카이브 키(CONS_TGT_SEQNO)를 지도에 다시 안 올린다. 통계 분모·라벨·검색은 아카이브로 그대로.
-    { code: 'h', file: './data/hapdong-data.json', category: '합동', label: '합', uiLabel: '합동시공',
+    //   ★2026-12-16 마커 색 = 미조치(lte) 진초록 #166534(영준님 "합동시공 색을 미조치 엘티이 색으로 변경") — markerColor 'lte' 를 같이 씀.
+    { code: 'h', file: './data/hapdong-data.json', category: '합동', label: '합', uiLabel: '합동시공', markerColor: 'lte',
       archives: ['./data/hapdong-data-archive.json'], archivesGlob: 'data/hapdong-completed-archive-*.json' },
     // SKT 중계기 — SKT 중계기가 붙은 개소에 AMI 모뎀을 설치해 달라는 요청(주덕기 반장 2026-08-21).
     //   ★올라간 것은 **미작업 41건뿐**이다. 완료 187·작업불요 53 을 함께 올리면 할 일이 묻힌다

@@ -81,6 +81,7 @@ function dcuLedgerLine(m) {
     const matched = KEYS.some(k => String(m[k] || '').trim());
     if (matched) {
         return KEYS.map(k => String(m[k] || '').trim())
+            .map((v, i) => (KEYS[i] === 'DCU통신방식' ? (comm4Of(v) || v) : v))   // 2026-12-16 네 이름(K-DCU -> IoT)
             .filter((v, i) => v && v !== HIDE[KEYS[i]])
             .join(' · ');
     }
@@ -115,13 +116,53 @@ function poleMeterForDisplay(m) {
     return m;
 }
 
-// 미보강 계열 계기의 LTE 모뎀 번호(012 + 8자리) — 주덕기 과장 12/16 v1 엑셀 'DCU ID' 11자리(4764·47S3·G1S3 + 8)를
-//   빌더가 '012' + 뒤 8 로 바꿔 모뎀MAC 칸(빈 때만) 또는 새 칸 LTE모뎀 에 넣는다(scripts/build_mibogang_data.py fill_v1).
-//   ★미보강 계열에만 — 다른 리스트의 012 MAC 표시는 그대로다.
-function lteModemOf(m) {
-    if (!m || !m.미보강묶음) return '';
-    const v = String(m.LTE모뎀 || m.모뎀MAC || '').replace(/[^0-9A-Za-z]/g, '');
-    return /^012\d{8}$/.test(v) ? v : '';
+// ── 통신방식 네 이름(LTE / IoT / PLC / HPGP) — 2026-12-16 영준님 "LTE 인지 IoT 인지 PLC 인지 HPGP 인지 위에 표시해줘" ──
+//   계기 하나 -> 한 단어(모르면 ''). 위가 우선:
+//     1) DCU 대장 통신방식(DCU통신방식 = dcu_master 인입망통신방식): PLC -> PLC, K-DCU -> IoT, HPGP -> HPGP, LTE -> LTE
+//     2) LTE 흔적: DCU 칸에서 뺀 LTE 번호(LTE장치), 모뎀 MAC/LTE모뎀 012…·16자리 숫자, 통신방식 LTE·LTE_IV·SMGW-C(아미고 무선)
+//     3) 모뎀 MAC 앞 6 — 아미큐 백엔드 cst_rules._mac_raw_suffix 와 같은 규칙(847207 7번째 0·E = IoT(0E3·0E4·0D9 는 PLC),
+//        B·C·D = PLC · E0AEED = PLC · 44B433·0014B0 = HPGP · AC5E8C = IoT)
+//     4) 그 밖 통신방식 칸(KS-PLC·PLC -> PLC, IoT-PLC·K-DCU -> IoT, HPGP)
+//   ★LTE 번호(숫자 10·LTE 11)는 띠에 안 쓴다 — 'LTE' 글자만.
+const _COMM4 = { 'PLC': 'PLC', 'KS-PLC': 'PLC', 'K-DCU': 'IoT', 'IOT-PLC': 'IoT', 'IOT': 'IoT', 'HPGP': 'HPGP',
+                 'LTE': 'LTE', 'LTE_IV': 'LTE', 'SMGW-C': 'LTE' };
+function comm4Of(v) {
+    const s = String(v || '').trim().toUpperCase();
+    if (!s) return '';
+    if (_COMM4[s]) return _COMM4[s];
+    return /^PLC/.test(s) ? 'PLC' : '';
+}
+function macComm4(mac) {
+    const raw = String(mac || '').replace(/\D/g, '');
+    const m = String(mac || '').toUpperCase().replace(/[^0-9A-F]/g, '');
+    if (/^012\d{8}$/.test(raw) || /^\d{15,16}$/.test(String(mac || '').trim())) return 'LTE';
+    if (m.startsWith('847207')) {
+        const c = m.charAt(6);
+        if (c === '0') return ['E3', 'E4', 'D9'].includes(m.slice(7, 9)) ? 'PLC' : 'IoT';
+        if (c === 'E') return 'IoT';
+        if ('BCD'.includes(c) && c) return 'PLC';
+    }
+    if (m.startsWith('E0AEED')) return 'PLC';
+    if (m.startsWith('44B433') || m.startsWith('0014B0')) return 'HPGP';
+    if (m.startsWith('AC5E8C')) return 'IoT';
+    return '';
+}
+function commKindOf(m) {
+    if (!m) return '';
+    const k1 = comm4Of(m.DCU통신방식);
+    if (k1) return k1;
+    const t = String(m.통신방식 || '').trim().toUpperCase();
+    const macs = [m.LTE모뎀, m.모뎀MAC_awms, m.모뎀MAC].map(v => String(v || '').trim()).filter(Boolean);
+    if (String(m.LTE장치 || '').trim() || ['LTE', 'LTE_IV', 'SMGW-C'].includes(t)
+        || macs.some(v => macComm4(v) === 'LTE')) return 'LTE';
+    for (const v of macs) { const k = macComm4(v); if (k) return k; }
+    return comm4Of(t);
+}
+// 개소의 통신방식 단어들(나온 순서, 겹침 없음)
+function commKindsOf(meters) {
+    const out = [];
+    (meters || []).filter(m => m && !m._addedSite).forEach(m => { const k = commKindOf(m); if (k && !out.includes(k)) out.push(k); });
+    return out;
 }
 
 // 변대주 한 줄의 HTML — { html, copyVal }.
@@ -528,19 +569,29 @@ function showDetail(address, meters, addresses, statusKeys) {
         //   계기에 지금 달려 있는 것이라 뜻이 다르다 — 디테일의 '현재 통신방식'으로 내린다.
         const ledgerLine = dcuLedgerLine(meters[0]);
         const isLedger = !!meters[0].대장출처;
-        const commTxt = (!isLedger && meters[0].통신방식)
-            ? `<span style="margin-left:10px;color:#dc2626;">${meters[0].통신방식}</span>` : '';
+        // 2026-12-16 통신방식은 네 이름(LTE / IoT / PLC / HPGP)으로, 계기마다 다르면 섞인 것 전부 — 대장 줄에 이미 있는 이름은 빼고 붙인다.
+        const kindsAll = commKindsOf(meters);
+        const kindsMore = kindsAll.filter(k => !String(ledgerLine || '').split(' · ').includes(k));
+        const commTxt = kindsMore.length
+            ? `<span style="margin-left:10px;">${kindsMore.join(' · ')}</span>` : '';
         const ledgerTxt = ledgerLine
             ? `<span style="margin-left:10px;">${ledgerLine}</span>` : '';
         // ★라벨('변대주 ')을 뗐다(영준님 2026-09-20) — 값부터 시작한다.
         //   최종 형태: 'DCU ID (전주명) [복사] 차수 · 통신방식 · 회선상태 · 철거판정'.
         //   복사 버튼 값은 **전산화번호 그대로** 둔다 — awms 에 넣는 값이 그것이다.
-        commonPoleEl.innerHTML = `${pole.html}${commTxt}${ledgerTxt}`;
+        commonPoleEl.innerHTML = `${pole.html}${ledgerTxt}${commTxt}`;
         commonPoleEl.style.display = 'block';
         commonPoleEl.querySelector('.pole-copy-btn').addEventListener('click', (e) => {
             e.stopPropagation();
             copyMeterNo(pole.copyVal);
         });
+    } else if (commKindsOf(meters).length) {
+        // 공통 변대주 줄이 없는 개소(DCU 없는 LTE 개소, 계기마다 변대주가 다른 개소) — 통신방식만 한 줄(2026-12-16).
+        //   변대주 이름이 모두 같으면 '(변대주명) · LTE'. LTE 번호는 안 쓴다.
+        const names = [...new Set(meters.filter(m => m && !m._addedSite).map(m => String(m.변대주 || '').trim()))];
+        const nm = (names.length === 1 && names[0]) ? `(${escHtml(names[0])}) · ` : '';
+        commonPoleEl.innerHTML = `${nm}${commKindsOf(meters).join(' · ')}`;
+        commonPoleEl.style.display = 'block';
     } else {
         commonPoleEl.style.display = 'none';
     }
@@ -680,7 +731,9 @@ function mibogangWorkerHtml(meter) {
     if (r) {
         const who = String(r.updatedByName || r.updatedBy || '').trim();
         const d = mmdd(r.updatedAt);
-        return gray(`작업자 ${who ? `<b>${escHtml(who)}</b>` : ''}${d ? ' ' + d : ''}${r.state === 'fail' ? ' 불가' : ''}`);
+        // 불가를 친 곳이 지금 주소와 다르면(계기가 옮겨 감 — 빌더 불가전주소, 2026-12-16) 전 주소를 붙인다: '불가(상암동 34-0)'
+        const away = (r.state === 'fail' && meter.불가전주소) ? `(${escHtml(meter.불가전주소)})` : '';
+        return gray(`작업자 ${who ? `<b>${escHtml(who)}</b>` : ''}${d ? ' ' + d : ''}${r.state === 'fail' ? ' 불가' + away : ''}`);
     }
     const no = String(meter.계기번호 || '');
     const enc = (typeof encodeKey === 'function') ? encodeKey(no) : no;
@@ -993,6 +1046,7 @@ function renderMetersList() {
     // 큰 글씨(공통) 영역에 표시되었는지 — 위 showDetail 과 **같은 판정**을 쓴다(isPoleCommon).
     //   따로 계산하면 둘이 어긋나 변대주가 두 번 나오거나 아예 사라진다.
     const commonDcuShown = isPoleCommon(meters);
+    const siteKindsMixed = commKindsOf(meters).length > 1;   // 통신방식이 섞인 개소 — 계기 카드에 각자 한 단어
     const failedMeters = status.failedMeters || {};
 
     // 뒤 2자리 중복 그룹 계산 (중복 계기번호 색상 구분용)
@@ -1075,13 +1129,8 @@ function renderMetersList() {
             // 변대주명만 있고 번호·DCU 가 없는 개소(25미청구 202 · 불가 21).
             //   ★전주 표찰 이름은 현장에서 쓰이니 남긴다. DCU 부분은 붙이지 않는다(빈칸).
             const lg = dcuLedgerLine(meter);
-            const lte = lteModemOf(meter);
             detailParts.push(meter.변대주
-                + (lg ? ` <span style="font-size:0.9em;">${lg}</span>` : '')
-                + (lte ? ` <span style="font-size:0.9em;">· LTE ${lte}</span>` : ''));
-        } else if (!commonDcuShown && lteModemOf(meter)) {
-            // DCU 줄 자리에 DCU 가 없고 LTE 모뎀만 있는 미보강 계열 계기 — 'LTE 01230000372' 한 줄(새 칩 없음).
-            detailParts.push(`LTE ${lteModemOf(meter)}`);
+                + (lg ? ` <span style="font-size:0.9em;">${lg}</span>` : ''));
         }
         // 상호 (있을 때)
         if (meter.상호 && meter.상호 !== '0') detailParts.push(`상호 ${meter.상호}`);
@@ -1169,7 +1218,7 @@ function renderMetersList() {
             // ★MAC 은 [0-9A-F]/숫자만 남긴다. 이 함수에는 esc() 가 없고(showDetail 지역 상수라
             //   그대로 쓰면 ReferenceError 로 계기목록이 통째로 안 그려진다), 값이 데이터 유래라
             //   화이트리스트가 이스케이프보다 확실하다.
-            const macShow = String(meter.모뎀MAC_awms || meter.모뎀MAC || '')
+            const macShow = String(meter.모뎀MAC_awms || meter.모뎀MAC || meter.LTE모뎀 || '')   // LTE모뎀 = v1 LTE 번호 012…(2026-12-16)
                 .replace(/[^0-9A-Za-z]/g, '');
             //   ★묶여 있으면 여기선 안 그린다 — 바로 위 그룹 헤더에 같은 MAC 이 이미 있다.
             //     둘 다 그리면 계기마다 같은 값이 두 번 나와 줄만 길어진다.
@@ -1433,7 +1482,9 @@ function renderMetersList() {
         const lpTable = michungguLpTable(meter);
         // 미보강 계열 — 상세 줄 맨 앞에 그 계기의 '출처 X'(2026-12-16)
         const _src = mibogangSourceHtml(meter) + mibogangWorkerHtml(meter);   // '출처 X · 작업자 이름 MM/DD'(2026-12-16)
-        const details = (_src ? [_src.replace(/^ · /, ''), ...detailParts] : detailParts).join(', ');
+        // 개소 안 계기마다 통신방식이 다르면 그 계기 것 한 단어를 맨 앞에(2026-12-16)
+        const _kind = siteKindsMixed ? commKindOf(meter) : '';
+        const details = [...(_kind ? [`<b>${_kind}</b>`] : []), ...(_src ? [_src.replace(/^ · /, '')] : []), ...detailParts].join(', ');
 
         // 계기번호 4구간 색상 분리
         const no = meter.계기번호;

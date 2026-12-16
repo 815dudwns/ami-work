@@ -23,6 +23,7 @@ import sys
 NAME = re.compile(r'[가-힣]')
 NUM8 = re.compile(r'^[0-9A-Z]{8}$')
 DCU10 = re.compile(r'^[0-9A-Z]{10}$')
+LTE_IN_DCU = re.compile(r'^([0-9]{10}|(4764|47S3|G1S3)[0-9]{7})$')   # DCUID 칸에 들어온 LTE 모뎀 번호(LTE_IV 10 · LTE 11)
 
 # ─── 계기번호 형태 ──────────────────────────────────────────────────────────
 # 법칙: 11자리 · 1~2번째만 영문 가능 · 3~4번째는 타입코드(숫자) · 나머지 숫자.
@@ -132,6 +133,14 @@ def check_records(rows, label='산출물'):
         mark = 'OK ' if n == 0 else '★NG'
         msg.append(f'  {mark} {col:<8}(={want}) 어긋남 {n:,}'
                    + (f'  {wrong}' if wrong else ''))
+    # ── DCUID 칸의 LTE 모뎀 번호(2026-12-16) — KDN 자료 'DCU ID' 칸엔 DCU 가 아닌 LTE 번호가 섞여 온다:
+    #   LTE_IV = 숫자만 10자리(예 3836402151), 일반 LTE = 11자리 4764·47S3·G1S3 + 숫자 7. dcu_master 엔 둘 다 0건.
+    #   영준님 "그것은 위에 변대주 필드에서 빼기로 했어". 첫 행에 칸이 없어도 전 행을 본다.
+    lte = [str(r.get(c)).strip() for r in rows for c in F_DCU
+           if c in r and LTE_IN_DCU.match(str(r.get(c) or '').strip().upper())]
+    bad += len(lte)
+    msg.append(f'  {"OK " if not lte else "★NG"} DCUID    (LTE 번호 아님) 숫자 10자리·LTE 11자리 {len(lte):,}'
+               + (f'  {lte[:8]}' if lte else ''))
     # ── 좌표 구 일치(2026-11-07) — 주소의 구와 지오코딩 응답 주소(도로명주소·지번주소)의 구가 다르면 실패 ──
     #   영준님 "08530322400 이 왜 이화여대로 찍힘?" — 마포구 주소가 서대문구 좌표로 exact 저장됐다.
     #   역지오코딩까지 보려면 scripts/check_geo_gu.py --reverse.
