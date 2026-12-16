@@ -345,6 +345,169 @@ def add_archive_keys(rows_out):
     return n
 
 
+# ── 빈 상세 채우기 (2026-12-16 영준님 "인입주·변대주·DCU ID·동호수 같은 것은 가져와야 해") ──────────────────────
+#   새 계기번호, 없으면 철거 계기번호(계기번호_전)로 찾아 아래 칸만. 이미 값이 있으면 덮지 않는다. 다른 칸은 안 가져온다.
+#   우선순위: 우리 행(리스트·완료 아카이브 — 합동·한산교체·25 먼저) > boranggi(최신 snapshot, 계기번호_2=신설·계기번호=철거)
+#            > 모뎀작업리스트 11/02(modem_work_20261102) > modem_work_all(9/18).
+#   ★변대주 3축은 형태로 칸 판정(이름=한글, 번호=8자리, DCUID=10자리), DCUID 앞 8 = 번호는 계산으로 유도. 어긋나면 새로 채운 쪽을 비운다.
+#   ★대장출처 칸이 있는 행(미조치·25 출신 — 변대주 영역이 DCU 대장 판정 결과)은 변대주·번호·DCUID 를 건드리지 않는다
+#     ('대장미등재' = DCU 없음이 판정이다). 인입주·동호수·상호만 채운다.
+FILL_FIELDS = ('인입주', '변대주', '변대주번호', 'DCUID', '동호수', '상호')
+_RE_NAME = re.compile(r'[가-힣]')
+_RE_NUM8 = re.compile(r'^[0-9A-Z]{8}$')
+_RE_DCU10 = re.compile(r'^[0-9A-Z]{10}$')
+_FILL_ORDER = ['합동', '한산교체', '미청구', '미청구불가']
+
+
+def _clean(v):
+    s_ = ws(v)
+    return '' if s_ in ('', '0', '-', '#N/A', 'nan', 'None', 'NaN') else s_
+
+
+def _ok(field, v):
+    if not v:
+        return False
+    if field == '변대주':
+        return bool(_RE_NAME.search(v))
+    if field == '변대주번호':
+        return bool(_RE_NUM8.match(v.upper()))
+    if field == 'DCUID':
+        return bool(_RE_DCU10.match(v.upper()))
+    return True
+
+
+_our_idx = None
+
+
+def _our_rows():
+    """계기번호(새) -> [행], 계기번호_전(철거) -> [행] — 리스트 파일·완료 아카이브 전부(미보강 셋 빼고). 우선순위 순."""
+    global _our_idx
+    if _our_idx is not None:
+        return _our_idx
+    import datasets as D
+    ds = [d for d in D.DATASETS if d.get('category') and d.get('code') not in ('b', 'd', 'f') and d.get('source') != 'workStatus']
+    ds.sort(key=lambda d: _FILL_ORDER.index(d['category']) if d['category'] in _FILL_ORDER else 99)
+    new, old = {}, {}
+    for d in ds:
+        for p in [ROOT / f for f in D.dataset_files(d)] + list(D.archive_paths(d['code'])):
+            if not Path(p).exists():
+                continue
+            try:
+                rows = json.loads(Path(p).read_text(encoding='utf-8'))
+            except Exception:
+                continue
+            if isinstance(rows, dict):
+                rows = [v for v in rows.values() if isinstance(v, dict)]
+            for r in rows:
+                if not isinstance(r, dict):
+                    continue
+                m = norm_meter(r.get('계기번호'))
+                if m:
+                    new.setdefault(m, []).append(r)
+                mo = norm_meter(r.get('계기번호_전'))
+                if mo:
+                    old.setdefault(mo, []).append(r)
+    _our_idx = (new, old)
+    return _our_idx
+
+
+def _vals_ours(r):
+    return {'인입주': _clean(r.get('인입주')), '변대주': _clean(r.get('변대주')),
+            '변대주번호': _clean(r.get('변대주번호')).upper(), 'DCUID': _clean(r.get('DCUID')).upper(),
+            '동호수': _clean(r.get('동호수')), '상호': _clean(r.get('상호')) or _clean(r.get('공동주택명'))}
+
+
+def fill_detail(rows_out):
+    """rows_out 의 빈 칸을 채운다(제자리). -> Counter(칸별·출처별·철거번호로만·못 찾음)."""
+    import sqlite3
+    new_i, old_i = _our_rows()
+    con = sqlite3.connect(ROOT / 'data/ami.db')
+    st = Counter()
+
+    # boranggi 는 74만 행이라 계기마다 질의하면 느리다(신설 열 색인 없음) — 최신 snapshot 먼저 한 번 읽어 사전으로.
+    bor_new, bor_old = {}, {}
+    for row in con.execute('SELECT 계기번호_2, 계기번호_norm, 인입주, 변대주, "DCU ID", 공동주택명, 상호명 FROM boranggi '
+                           'ORDER BY snapshot DESC'):
+        mn, mo = norm_meter(row[0]), norm_meter(row[1])
+        if mn and mn not in bor_new:
+            bor_new[mn] = row[2:]
+        if mo and mo not in bor_old:
+            bor_old[mo] = row[2:]
+
+    def boranggi(m, side):
+        q = (bor_new if side == 'new' else bor_old).get(m)
+        if not q:
+            return None
+        d = _clean(q[2]).upper()
+        return {'인입주': _clean(q[0]), '변대주': _clean(q[1]), 'DCUID': d,
+                '변대주번호': d[:8] if _RE_DCU10.match(d) else '', '상호': _clean(q[3]) or _clean(q[4])}
+
+    def modem(table, m):
+        try:
+            q = con.execute(f'SELECT 변대주번호, DCUID FROM "{table}" WHERE 계기번호_norm=? LIMIT 1', (m,)).fetchone()
+        except sqlite3.OperationalError:
+            return None
+        return {'변대주번호': _clean(q[0]).upper(), 'DCUID': _clean(q[1]).upper()} if q else None
+
+    for r in rows_out:
+        m_new = norm_meter(r.get('계기번호'))
+        m_old = norm_meter(r.get('계기번호_전'))
+        cands = []        # (출처 이름, 쪽, 값들)
+        for side, m in (('new', m_new), ('old', m_old)):
+            if not m:
+                continue
+            for x in (new_i.get(m, []) if side == 'new' else old_i.get(m, []) + new_i.get(m, [])):
+                if x is not r:
+                    cands.append(('우리 행', side, _vals_ours(x)))
+        for side, m in (('new', m_new), ('old', m_old)):
+            if m:
+                v = boranggi(m, side)
+                if v:
+                    cands.append(('boranggi', side, v))
+        for t, name in (('modem_work_20261102', '모뎀작업리스트 11/02'), ('modem_work_all', 'modem_work_all 9/18')):
+            for side, m in (('new', m_new), ('old', m_old)):
+                if m:
+                    v = modem(t, m)
+                    if v:
+                        cands.append((name, side, v))
+        if not cands:
+            st['못 찾음'] += 1
+            continue
+        locked = {'변대주', '변대주번호', 'DCUID'} if r.get('대장출처') else set()
+        filled, src_used, sides = {}, set(), set()
+        for name, side, vals in cands:
+            for f in FILL_FIELDS:
+                if f in locked or f in filled or _clean(r.get(f)):
+                    continue
+                v = vals.get(f, '')
+                if _ok(f, v):
+                    filled[f] = v.upper() if f in ('변대주번호', 'DCUID') else v
+                    src_used.add(name); sides.add(side)
+        # 3축 맞추기 — DCUID 앞 8 = 번호(계산). 어긋나면 새로 채운 쪽을 비운다.
+        num = filled.get('변대주번호') or _clean(r.get('변대주번호')).upper()
+        dcu = filled.get('DCUID') or _clean(r.get('DCUID')).upper()
+        if num and dcu and dcu[:8] != num:
+            if 'DCUID' in filled:
+                filled.pop('DCUID'); st['DCUID 어긋나 비움'] += 1
+            elif '변대주번호' in filled:
+                filled.pop('변대주번호'); st['번호 어긋나 비움'] += 1
+        if dcu and not num and 'DCUID' in filled and '변대주번호' not in locked and not _clean(r.get('변대주번호')):
+            filled['변대주번호'] = filled['DCUID'][:8]
+        if not filled:
+            st['찾았으나 채울 칸 없음'] += 1
+            continue
+        for f, v in filled.items():
+            r[f] = v
+            st[f'칸 {f}'] += 1
+        st['채운 계기'] += 1
+        for n in src_used:
+            st[f'출처 {n}'] += 1
+        if sides == {'old'}:
+            st['철거번호로만'] += 1
+    con.close()
+    return st
+
+
 def noaddr_row(x):
     a = full_seoul(x['주소_원문'])
     return {'계기번호': x['계기번호'], '계기번호_전': x['계기번호_전'], '주소': a, '묶음': x['묶음'], 'LP칸': lp_text(x['LP칸']),
@@ -524,6 +687,7 @@ def main():
 
     rows_out, out, moved, noaddr, mc = build(tg, snap, SRC_ORDER, cache, JS)
     print(f'[미보강] coordinates unified per 주소: {mc} · 아카이브·리스트 키 더한 행 {add_archive_keys(rows_out)}')
+    print(f'[미보강] 빈 상세 채우기 {dict(sorted(fill_detail(rows_out).items()))}')
     gate_and_write(rows_out, out, CATEGORY, OUT_TPL, JS)
     MOVED.write_text(json.dumps(moved, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     print(f'moved off source lists: {dict(Counter(LIST_NAME[m["리스트"]] for m in moved))} '
@@ -535,6 +699,7 @@ def main():
     for code, a in ADMIN_LISTS.items():
         r_out, o, _mv, na, mc = build(adm_sel[code], adm_snap, ADMIN_SRC_ORDER, cache, JS)
         print(f'[{a["category"]}] 아카이브·리스트 키 더한 행 {add_archive_keys(r_out)}')
+        print(f'[{a["category"]}] 빈 상세 채우기 {dict(sorted(fill_detail(r_out).items()))}')
         all_noaddr += na
         lists_txt = {x['계기번호']: ' · '.join(f"{LIST_NAME.get(l['리스트'], l['리스트'])}"
                                               f"{' ' + STATE_KO[l['상태']] if l.get('상태') in STATE_KO else ''}"

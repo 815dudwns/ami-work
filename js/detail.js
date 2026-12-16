@@ -1412,6 +1412,8 @@ function renderMetersList() {
             if (meter.동호수) subParts.push(`<span style="font-weight:700;">동호수 ${escHtml(meter.동호수)}</span>`);
             // 비고('하자 대상 한산 계기(교체 완료됨)')는 위 공통 칸(파랑 비고)이 이미 찍는다
         }
+        // 14) 미보강 계열 — 동호수(2026-12-16 빈 상세 채우기로 들어온 칸). 합동·한산교체와 같은 꼴. 인입주·상호·변대주는 위 공통 규칙이 이미 그린다.
+        if (MIBOGANG_CATS.has(meter.category) && meter.동호수) subParts.push(`<span style="font-weight:700;">동호수 ${escHtml(meter.동호수)}</span>`);
         const subDetails = subParts.length ? `<div class="meter-sub-details">${subParts.join(' · ')}</div>` : '';
         // LP 7일치 표 — 값이 하나도 없으면 빈 문자열이라 아무것도 안 그린다.
         const lpTable = michungguLpTable(meter);
