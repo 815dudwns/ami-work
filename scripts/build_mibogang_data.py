@@ -448,6 +448,20 @@ def ws_states(keys):
     return cache
 
 
+def addr_forms(a):
+    """주소 한 줄 -> 비교용 꼴들(공백 제거). '서울특별시 마포구 월드컵로17길 25-10(망원동 57-80)' 이면
+    통째·괄호 앞(도로명)·'시 구 + 괄호 안'(지번) 셋 — 같은 곳을 도로명·지번 어느 쪽으로 적어도 같다고 본다."""
+    a = ws(a)
+    out = {re.sub(r'\s+', '', a)}
+    m = re.match(r'^(.*?)\s*\(([^()]+)\)\s*$', a)
+    if m:
+        out.add(re.sub(r'\s+', '', m.group(1)))
+        head = re.match(r'^((?:서울특별시|서울)\s+\S+구)\s', a)
+        if head:
+            out.add(re.sub(r'\s+', '', head.group(1) + ' ' + m.group(2)))
+    return out
+
+
 def short_addr(a):
     """'서울특별시 마포구 상암동 34-0' -> '상암동 34-0'"""
     return re.sub(r'^(서울특별시|서울)\s+\S+구\s+', '', ws(a))
@@ -899,8 +913,8 @@ def main():
     to_f, stay = [], []
     for r in cand:
         fails = [k for k in (r.get('이전상태키') or []) if (wsd.get(k) or {}).get('state') == 'fail']
-        here = {re.sub(r'\s+', '', ws(r.get(f))) for f in ('주소', '지번주소', '도로명주소') if r.get(f)}
-        if fails and not any(re.sub(r'\s+', '', k.split('|')[0]) in here for k in fails):
+        here = set().union(*[addr_forms(r.get(f)) for f in ('주소', '지번주소', '도로명주소') if r.get(f)])
+        if fails and not any(addr_forms(k.split('|')[0]) & here for k in fails):
             r['불가전주소'] = short_addr(fails[0].split('|')[0])
             stay.append(r)
         else:
