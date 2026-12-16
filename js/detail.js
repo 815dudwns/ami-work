@@ -115,6 +115,15 @@ function poleMeterForDisplay(m) {
     return m;
 }
 
+// 미보강 계열 계기의 LTE 모뎀 번호(012 + 8자리) — 주덕기 과장 12/16 v1 엑셀 'DCU ID' 11자리(4764·47S3·G1S3 + 8)를
+//   빌더가 '012' + 뒤 8 로 바꿔 모뎀MAC 칸(빈 때만) 또는 새 칸 LTE모뎀 에 넣는다(scripts/build_mibogang_data.py fill_v1).
+//   ★미보강 계열에만 — 다른 리스트의 012 MAC 표시는 그대로다.
+function lteModemOf(m) {
+    if (!m || !m.미보강묶음) return '';
+    const v = String(m.LTE모뎀 || m.모뎀MAC || '').replace(/[^0-9A-Za-z]/g, '');
+    return /^012\d{8}$/.test(v) ? v : '';
+}
+
 // 변대주 한 줄의 HTML — { html, copyVal }.
 //   ★새 형식(전산화번호 + 괄호 전주명)은 **변대주전산화 필드가 있을 때만** 쓴다.
 //     실효·재방문·고압은 그 필드가 없다(site-data 10,404건 전부). 그 경우 예전 그대로 그린다.
@@ -1066,8 +1075,13 @@ function renderMetersList() {
             // 변대주명만 있고 번호·DCU 가 없는 개소(25미청구 202 · 불가 21).
             //   ★전주 표찰 이름은 현장에서 쓰이니 남긴다. DCU 부분은 붙이지 않는다(빈칸).
             const lg = dcuLedgerLine(meter);
+            const lte = lteModemOf(meter);
             detailParts.push(meter.변대주
-                + (lg ? ` <span style="font-size:0.9em;">${lg}</span>` : ''));
+                + (lg ? ` <span style="font-size:0.9em;">${lg}</span>` : '')
+                + (lte ? ` <span style="font-size:0.9em;">· LTE ${lte}</span>` : ''));
+        } else if (!commonDcuShown && lteModemOf(meter)) {
+            // DCU 줄 자리에 DCU 가 없고 LTE 모뎀만 있는 미보강 계열 계기 — 'LTE 01230000372' 한 줄(새 칩 없음).
+            detailParts.push(`LTE ${lteModemOf(meter)}`);
         }
         // 상호 (있을 때)
         if (meter.상호 && meter.상호 !== '0') detailParts.push(`상호 ${meter.상호}`);

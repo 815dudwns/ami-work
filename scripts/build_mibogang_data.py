@@ -508,6 +508,102 @@ def fill_detail(rows_out):
     return st
 
 
+V1_TABLE = '1130_통합통계_미보강수량_v1__sheet1'   # 주덕기 과장 12/16 v1(같은 15,078줄 + CUST_NO·DCU ID·변대주·인입주)
+_nows = lambda s_: re.sub(r'\s+', '', s_ or '')   # noqa: E731
+
+
+def fill_v1(rows_out):
+    """v1 엑셀 값으로 빈 칸만 채운다(제자리, fill_detail 다음). 영준님 12/16 "확인해 보고 맞으면 넣어야지".
+    변대주·인입주·고객번호 = 빈 칸만 v1 값. DCUID = 빈 칸일 때만 — v1 값이 10자리·대장(dcu_master)에 있고 그 DCU 변대주명 ==
+    이 행 변대주(공백 무시)면 v1, 아니면 대장에서 이 행 변대주명으로 찾은 DCU(하나일 때만), 없으면 비움. 번호 비면 DCUID 앞 8.
+    대장출처 행은 변대주 칸 셋을 안 건드린다(fill_detail 과 같음). v1 DCU ID 는 PM 실측상 부정확(11자리 1,702 는 대장에 없는 번호)."""
+    import sqlite3
+    con = sqlite3.connect(ROOT / 'data/ami.db')
+    by_pair, by_new = {}, {}
+    for cust, old, new, dcu, bd, ip in con.execute(f'SELECT CUST_NO, 구, 현, "DCU ID", 변대주, 인입주 FROM "{V1_TABLE}"'):
+        n = norm_meter(str(new or '').replace('@', ''))
+        o = norm_meter(str(old or '').split('*')[-1])
+        v = {'고객번호': _clean(cust), 'DCUID': _clean(dcu).upper(), '변대주': _clean(bd), '인입주': _clean(ip)}
+        by_pair.setdefault((n, o), v)
+        by_new.setdefault(n, []).append(v)
+    dm_id, dm_name = {}, {}
+    for did, name in con.execute('SELECT DCU_ID, 변대주명 FROM dcu_master'):
+        did = _clean(did).upper()
+        if did:
+            dm_id[did] = _nows(name)
+            dm_name.setdefault(_nows(name), set()).add(did)
+    awms_mac = {}
+    for t in ('modem_work_20261102', 'modem_work_all'):
+        for m, mac in con.execute(f'SELECT 계기번호_norm, mac_norm FROM "{t}" WHERE mac_norm != \'\''):
+            awms_mac.setdefault(norm_meter(m), set()).add(str(mac).upper())
+    con.close()
+    st = Counter()
+    for r in rows_out:
+        v = by_pair.get((norm_meter(r.get('계기번호')), norm_meter(r.get('계기번호_전'))))
+        if v is None:
+            c = by_new.get(norm_meter(r.get('계기번호')), [])
+            v = c[0] if len(c) == 1 else None
+        if v is None:
+            st['v1 줄 못 찾음'] += 1
+            continue
+        locked = {'변대주', '변대주번호', 'DCUID'} if r.get('대장출처') else set()
+        got = False
+        for f in ('변대주', '인입주'):
+            if f not in locked and not _clean(r.get(f)) and _ok(f, v[f]):
+                r[f] = v[f]; st[f'칸 {f}'] += 1; got = True
+        c = v['고객번호']
+        if c.isdigit() and len(c) < 10:
+            c = c.zfill(10)
+        if not _clean(r.get('고객번호')) and re.fullmatch(r'\d{10}', c):
+            r['고객번호'] = c; st['칸 고객번호'] += 1; got = True
+        if 'DCUID' not in locked and not _clean(r.get('DCUID')):
+            name = _nows(_clean(r.get('변대주')))
+            d, how = '', ''
+            v10 = v['DCUID'] if len(v['DCUID']) == 10 else ''      # 11자리는 DCU 가 아니라 LTE 모뎀(아래)
+            if v10 and _RE_DCU10.match(v10) and name and dm_id.get(v['DCUID']) == name:
+                d, how = v10, 'DCU v1 값'
+            elif name and len(dm_name.get(name, ())) == 1:
+                d, how = next(iter(dm_name[name])), 'DCU 대장 변대주명'
+            elif v10:
+                how = 'DCU v1 값 버림·대장 못 찾음' if not dm_name.get(name) else 'DCU v1 값 버림·대장 여럿'
+            num = _clean(r.get('변대주번호')).upper()
+            if d and num and d[:8] != num:
+                st['DCU 번호와 어긋나 비움'] += 1
+                d = ''
+            if d:
+                r['DCUID'] = d; st[f'칸 DCUID ({how})'] += 1; got = True
+                if not num and '변대주번호' not in locked:
+                    r['변대주번호'] = d[:8]; st['칸 변대주번호(DCUID 앞 8)'] += 1
+            elif how:
+                st[how] += 1
+        # v1 'DCU ID' 11자리 = LTE 모뎀 번호의 다른 표기(영준님 12/16 "47S30000372 -> 01230000372") — 4764·47S3·G1S3 + 숫자 8
+        #   -> '012' + 뒤 8. DCUID 칸 아님. 모뎀MAC 칸이 있으면 그 칸(빈 때만), 칸이 없는 리스트(불가 계열)는 새 칸 LTE모뎀.
+        raw = v['DCUID']
+        if len(raw) == 11:
+            mac = '012' + raw[3:] if raw[:4] in ('4764', '47S3', 'G1S3') and raw[3:].isdigit() else ''   # 뒤 8 = 4번째부터
+            if not re.fullmatch(r'012\d{8}', mac):
+                st['LTE 모뎀 꼴 아님·버림'] += 1
+            else:
+                ours = re.sub(r'[^0-9A-Za-z]', '', str(r.get('모뎀MAC') or r.get('LTE모뎀') or '')).upper()
+                if not ours:        # 행에 없으면 awms 모뎀작업리스트(11/02·누적) 기록 — 다르면 우리 기록을 믿는다
+                    aw = sorted(awms_mac.get(norm_meter(r.get('계기번호')), ()))
+                    ours = '' if not aw or mac in aw else '/'.join(aw)
+                if ours and ours != mac:
+                    st['LTE 모뎀 우리 값과 다름·유지'] += 1
+                    LTE_DIFF.append({'계기번호': r.get('계기번호'), '우리': ours, 'v1': raw, 'v1변환': mac})
+                elif ours:
+                    st['LTE 모뎀 이미 같음'] += 1
+                else:
+                    r['모뎀MAC' if '모뎀MAC' in r else 'LTE모뎀'] = mac
+                    st['칸 모뎀MAC(LTE)' if '모뎀MAC' in r and r['모뎀MAC'] == mac else '칸 LTE모뎀'] += 1
+                    got = True
+        st['채운 계기' if got else '채울 칸 없음'] += 1
+    return st
+
+
+LTE_DIFF = []     # v1 LTE 모뎀 번호가 우리 모뎀 기록과 다른 계기(우리 값 유지) — 보고용
+
+
 def noaddr_row(x):
     a = full_seoul(x['주소_원문'])
     return {'계기번호': x['계기번호'], '계기번호_전': x['계기번호_전'], '주소': a, '묶음': x['묶음'], 'LP칸': lp_text(x['LP칸']),
@@ -688,6 +784,7 @@ def main():
     rows_out, out, moved, noaddr, mc = build(tg, snap, SRC_ORDER, cache, JS)
     print(f'[미보강] coordinates unified per 주소: {mc} · 아카이브·리스트 키 더한 행 {add_archive_keys(rows_out)}')
     print(f'[미보강] 빈 상세 채우기 {dict(sorted(fill_detail(rows_out).items()))}')
+    print(f'[미보강] v1 빈 칸 채우기 {dict(sorted(fill_v1(rows_out).items()))}')
     gate_and_write(rows_out, out, CATEGORY, OUT_TPL, JS)
     MOVED.write_text(json.dumps(moved, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     print(f'moved off source lists: {dict(Counter(LIST_NAME[m["리스트"]] for m in moved))} '
@@ -700,6 +797,7 @@ def main():
         r_out, o, _mv, na, mc = build(adm_sel[code], adm_snap, ADMIN_SRC_ORDER, cache, JS)
         print(f'[{a["category"]}] 아카이브·리스트 키 더한 행 {add_archive_keys(r_out)}')
         print(f'[{a["category"]}] 빈 상세 채우기 {dict(sorted(fill_detail(r_out).items()))}')
+        print(f'[{a["category"]}] v1 빈 칸 채우기 {dict(sorted(fill_v1(r_out).items()))}')
         all_noaddr += na
         lists_txt = {x['계기번호']: ' · '.join(f"{LIST_NAME.get(l['리스트'], l['리스트'])}"
                                               f"{' ' + STATE_KO[l['상태']] if l.get('상태') in STATE_KO else ''}"
@@ -723,6 +821,8 @@ def main():
         if code == 'd':
             print(f'[{a["category"]}] 완료일 {dict(Counter(r.get("완료근거") or "(모름)" for r in r_out))} · 11/30 이전 '
                   f'{sum(1 for r in r_out if r.get("11/30 이전 완료"))}')
+    (INBOX / 'v1_lte_diff.json').write_text(json.dumps(LTE_DIFF, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    print(f'v1 LTE 모뎀이 우리 모뎀 기록과 다름(우리 값 유지) {len(LTE_DIFF)} -> {INBOX.relative_to(ROOT)}/v1_lte_diff.json')
     NOADDR_OUT.write_text(json.dumps(all_noaddr, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     print(f'not on any map (no address / outside our 7 지사) {len(all_noaddr)} by 묶음 '
           f'{dict(Counter(r["묶음"] for r in all_noaddr))} · {dict(Counter(r["사유"] for r in all_noaddr))} -> '
