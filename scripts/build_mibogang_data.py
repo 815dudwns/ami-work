@@ -295,6 +295,56 @@ def inherited_admin(rows):
     return got, miss
 
 
+def archive_keys(meters):
+    """계기번호 -> [그 계기가 든 모든 리스트 파일·완료 아카이브 행의 기본 상태키] (2026-12-16 영준님 — 완료 친 사람을 찾으려면
+    지도에서 내린 완료 아카이브까지 봐야 한다). 기본형만 만든다: 네임스페이스 리스트 '주소|리스트', plainKey(실효·옛 완료 아카이브) '주소'.
+    갈린 키('주소|도로명|리스트…')는 지도(js/detail.js)가 _searchRoKeys 규칙으로 같은 주소의 그 리스트 키를 찾는다."""
+    import glob
+    import datasets as D
+    want = set(meters)
+    out = {}
+    for d in D.DATASETS:
+        if not d.get('category') or d.get('code') in ('b', 'd', 'f') or d.get('source') == 'workStatus':
+            continue
+        files = [ROOT / f for f in D.dataset_files(d)] + list(D.archive_paths(d['code']))
+        for p in files:
+            if not Path(p).exists():
+                continue
+            try:
+                rows = json.loads(Path(p).read_text(encoding='utf-8'))
+            except Exception:
+                continue
+            if isinstance(rows, dict):
+                rows = [v for v in rows.values() if isinstance(v, dict)]
+            for r in rows:
+                if not isinstance(r, dict):
+                    continue
+                m = norm_meter(r.get('계기번호'))
+                a = ws(r.get('주소'))
+                if m in want and a:
+                    k = a if d.get('plainKey') else f"{a}|{d['category']}"
+                    out.setdefault(m, [])
+                    if k not in out[m]:
+                        out[m].append(k)
+    return out
+
+
+def add_archive_keys(rows_out):
+    """이전상태키가 없는 행(엑셀로 만든 행)에 아카이브·리스트 키를 넣는다. 이미 있는 행은 뒤에 덧붙인다(중복 없이)."""
+    ak = archive_keys({r['계기번호'] for r in rows_out})
+    n = 0
+    for r in rows_out:
+        ks = ak.get(r['계기번호'], [])
+        if not ks:
+            continue
+        cur = list(r.get('이전상태키') or [])
+        new = cur + [k for k in ks if k not in cur]
+        if new != cur:
+            r['이전상태키'] = new
+            n += 1
+    return n
+
+
 def noaddr_row(x):
     a = full_seoul(x['주소_원문'])
     return {'계기번호': x['계기번호'], '계기번호_전': x['계기번호_전'], '주소': a, '묶음': x['묶음'], 'LP칸': lp_text(x['LP칸']),
@@ -473,7 +523,7 @@ def main():
     cache = geocode(sorted(a for a in addrs if a))
 
     rows_out, out, moved, noaddr, mc = build(tg, snap, SRC_ORDER, cache, JS)
-    print(f'[미보강] coordinates unified per 주소: {mc}')
+    print(f'[미보강] coordinates unified per 주소: {mc} · 아카이브·리스트 키 더한 행 {add_archive_keys(rows_out)}')
     gate_and_write(rows_out, out, CATEGORY, OUT_TPL, JS)
     MOVED.write_text(json.dumps(moved, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     print(f'moved off source lists: {dict(Counter(LIST_NAME[m["리스트"]] for m in moved))} '
@@ -484,6 +534,7 @@ def main():
     dd = done_dates(adm_sel['d'])
     for code, a in ADMIN_LISTS.items():
         r_out, o, _mv, na, mc = build(adm_sel[code], adm_snap, ADMIN_SRC_ORDER, cache, JS)
+        print(f'[{a["category"]}] 아카이브·리스트 키 더한 행 {add_archive_keys(r_out)}')
         all_noaddr += na
         lists_txt = {x['계기번호']: ' · '.join(f"{LIST_NAME.get(l['리스트'], l['리스트'])}"
                                               f"{' ' + STATE_KO[l['상태']] if l.get('상태') in STATE_KO else ''}"

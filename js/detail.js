@@ -643,29 +643,48 @@ function mibogangSourceHtml(meter) {
 }
 /**
  * 전 리스트에서 그 계기를 처리한 작업자(2026-12-16 영준님 "지도 완료 친 사람 이름 써줘", 꼴 '작업자 우영준').
- *   ' · 작업자 <b>이름</b> MM/DD' (불가면 끝에 ' 불가'), 기록이 없고 awms 등록 계기면 ' · awms 등록 MM/DD'(완료일 칸), 그것도 없으면 ''.
- *   키 = 그 행의 이전상태키(전 리스트 상태키). 엑셀로 만든 행은 전출처가 합동·한산교체면 같은 주소의 그 리스트 키(_searchRoKeys).
- *   ★읽기만 — 지도가 받아 둔 workStatus 그대로(전송 0). 완료가 있으면 완료가 불가보다 먼저.
+ *   ' · 작업자 <b>이름</b> MM/DD' (불가면 끝에 ' 불가') · 상태 없이 그 계기 체크만 있으면 ' · 체크 MM/DD'
+ *   (★체크 기록 meterChecks 는 {checked, ts} 뿐이라 누가 체크했는지는 남아 있지 않다) · 기록이 없고 awms 등록 계기면 ' · awms 등록 MM/DD'.
+ *   키 = 그 행의 이전상태키 — 빌더가 지금 리스트 + 완료 아카이브(합동·25·실효 등)에서 계기번호로 찾아 넣는다(기본형).
+ *   기본형이 workStatus 에 없으면 같은 주소의 그 리스트 갈린 키를 _searchRoKeys 규칙으로 찾는다(검색 읽기 전용 창과 같은 규칙).
+ *   ★읽기만 — 지도가 받아 둔 workStatus 그대로(전송 0). 완료 > 불가 > 체크.
  */
+function _mbRecordsOf(keys) {
+    const ws = (typeof workStatus === 'object' && workStatus) ? workStatus : {};
+    const out = [];
+    (keys || []).forEach(k => {
+        if (ws[k]) { out.push(ws[k]); return; }
+        if (typeof _searchRoKeys !== 'function') return;
+        const parts = String(k).split(STATUS_KEY_SEP);
+        const cat = parts.length > 1 ? parts[parts.length - 1] : null;
+        const reg = cat ? ((typeof DATASET_BY_CATEGORY === 'object' && DATASET_BY_CATEGORY[cat]) || { category: cat }) : { plainKey: true };
+        _searchRoKeys(parts[0], '', reg).forEach(k2 => { if (ws[k2]) out.push(ws[k2]); });
+    });
+    return out;
+}
 function mibogangWorkerHtml(meter) {
     if (!meter || !MIBOGANG_CATS.has(meter.category)) return '';
-    const ws = (typeof workStatus === 'object' && workStatus) ? workStatus : {};
-    let keys = Array.isArray(meter.이전상태키) ? meter.이전상태키.slice() : [];
-    if (!keys.length && (meter.전출처 === '합동' || meter.전출처 === '한산교체') && typeof _searchRoKeys === 'function'
-        && typeof DATASET_BY_CATEGORY === 'object') {
-        keys = _searchRoKeys(meter.주소, meter.도로명주소 || '', DATASET_BY_CATEGORY[meter.전출처]);
-    }
-    const recs = keys.map(k => ws[k]).filter(r => r && (r.state === 'complete' || r.state === 'fail'));
-    const r = recs.find(x => x.state === 'complete') || recs[0];
+    const recs = _mbRecordsOf(Array.isArray(meter.이전상태키) ? meter.이전상태키 : []);
     const mmdd = v => { const t = (typeof _searchRoTime === 'function') ? _searchRoTime(v) : ''; return t ? t.slice(0, 5) : ''; };
+    const gray = t => ` · <span style="color:#6b7280;">${t}</span>`;
+    const r = recs.find(x => x.state === 'complete') || recs.find(x => x.state === 'fail');
     if (r) {
         const who = String(r.updatedByName || r.updatedBy || '').trim();
         const d = mmdd(r.updatedAt);
-        return ` · <span style="color:#6b7280;">작업자 ${who ? `<b>${escHtml(who)}</b>` : ''}${d ? ' ' + d : ''}${r.state === 'fail' ? ' 불가' : ''}</span>`;
+        return gray(`작업자 ${who ? `<b>${escHtml(who)}</b>` : ''}${d ? ' ' + d : ''}${r.state === 'fail' ? ' 불가' : ''}`);
     }
+    const no = String(meter.계기번호 || '');
+    const enc = (typeof encodeKey === 'function') ? encodeKey(no) : no;
+    let ckTs = 0;
+    recs.forEach(x => {
+        const mc = x.meterChecks && (x.meterChecks[enc] || x.meterChecks[no]);
+        if (mc && mc.checked) ckTs = Math.max(ckTs, mc.ts || 1);
+        else if (!mc && Array.isArray(x.checkedMeters) && x.checkedMeters.includes(no)) ckTs = Math.max(ckTs, 1);
+    });
+    if (ckTs) return gray(`체크${ckTs > 1 ? ' ' + mmdd(ckTs) : ''}`);
     if (meter.awms등록) {
         const d = String(meter.완료일 || '');
-        return ` · <span style="color:#6b7280;">awms 등록${d.length === 8 ? ' ' + d.slice(4, 6) + '/' + d.slice(6, 8) : ''}</span>`;
+        return gray(`awms 등록${d.length === 8 ? ' ' + d.slice(4, 6) + '/' + d.slice(6, 8) : ''}`);
     }
     return '';
 }
