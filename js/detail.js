@@ -641,6 +641,35 @@ function mibogangSourceHtml(meter) {
     if (!os.length) return '';
     return '출처 ' + os.map(o => `<span style="color:${MIBOGANG_SOURCE_COLOR[o] || 'inherit'};font-weight:700;">${escHtml(o)}</span>`).join(' · ');
 }
+/**
+ * 전 리스트에서 그 계기를 처리한 작업자(2026-12-16 영준님 "지도 완료 친 사람 이름 써줘", 꼴 '작업자 우영준').
+ *   ' · 작업자 <b>이름</b> MM/DD' (불가면 끝에 ' 불가'), 기록이 없고 awms 등록 계기면 ' · awms 등록 MM/DD'(완료일 칸), 그것도 없으면 ''.
+ *   키 = 그 행의 이전상태키(전 리스트 상태키). 엑셀로 만든 행은 전출처가 합동·한산교체면 같은 주소의 그 리스트 키(_searchRoKeys).
+ *   ★읽기만 — 지도가 받아 둔 workStatus 그대로(전송 0). 완료가 있으면 완료가 불가보다 먼저.
+ */
+function mibogangWorkerHtml(meter) {
+    if (!meter || !MIBOGANG_CATS.has(meter.category)) return '';
+    const ws = (typeof workStatus === 'object' && workStatus) ? workStatus : {};
+    let keys = Array.isArray(meter.이전상태키) ? meter.이전상태키.slice() : [];
+    if (!keys.length && (meter.전출처 === '합동' || meter.전출처 === '한산교체') && typeof _searchRoKeys === 'function'
+        && typeof DATASET_BY_CATEGORY === 'object') {
+        keys = _searchRoKeys(meter.주소, meter.도로명주소 || '', DATASET_BY_CATEGORY[meter.전출처]);
+    }
+    const recs = keys.map(k => ws[k]).filter(r => r && (r.state === 'complete' || r.state === 'fail'));
+    const r = recs.find(x => x.state === 'complete') || recs[0];
+    const mmdd = v => { const t = (typeof _searchRoTime === 'function') ? _searchRoTime(v) : ''; return t ? t.slice(0, 5) : ''; };
+    if (r) {
+        const who = String(r.updatedByName || r.updatedBy || '').trim();
+        const d = mmdd(r.updatedAt);
+        return ` · <span style="color:#6b7280;">작업자 ${who ? `<b>${escHtml(who)}</b>` : ''}${d ? ' ' + d : ''}${r.state === 'fail' ? ' 불가' : ''}</span>`;
+    }
+    if (meter.awms등록) {
+        const d = String(meter.완료일 || '');
+        return ` · <span style="color:#6b7280;">awms 등록${d.length === 8 ? ' ' + d.slice(4, 6) + '/' + d.slice(6, 8) : ''}</span>`;
+    }
+    return '';
+}
+
 /** 머리 출처 줄 — 2026-12-16 부터 숨기기만 한다(계기 카드로 내림). */
 function renderMibogangSource() {
     const line = document.getElementById('detail-origin-line');
@@ -1368,8 +1397,8 @@ function renderMetersList() {
         // LP 7일치 표 — 값이 하나도 없으면 빈 문자열이라 아무것도 안 그린다.
         const lpTable = michungguLpTable(meter);
         // 미보강 계열 — 상세 줄 맨 앞에 그 계기의 '출처 X'(2026-12-16)
-        const _src = mibogangSourceHtml(meter);
-        const details = (_src ? [_src, ...detailParts] : detailParts).join(', ');
+        const _src = mibogangSourceHtml(meter) + mibogangWorkerHtml(meter);   // '출처 X · 작업자 이름 MM/DD'(2026-12-16)
+        const details = (_src ? [_src.replace(/^ · /, ''), ...detailParts] : detailParts).join(', ');
 
         // 계기번호 4구간 색상 분리
         const no = meter.계기번호;
