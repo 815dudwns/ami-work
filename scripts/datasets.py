@@ -48,8 +48,10 @@ DATASETS = [
     # 한 레코드가 계기 묶음이라 통계 인덱스에서 계기 단위로 펼친다.
     # 장애 지도 내림(2026-09-09) — 미착수 0건. 파일·workStatus 는 남긴다.
     #   onMap=False 라 통계 분모에는 그대로 있다. js/datasets.js 주석 참조
+    #   2026-12-17 관리자 전용으로 다시 올림 — onMap 뺌, allowGroup owner + statsEvenIfGroup(분모 그대로) + deferred.
     {"code": "j", "file": "data/jangae-data.json", "category": "장애", "uiLabel": "장애",
-     "metersKey": "계기목록", "onMap": False},
+     "metersKey": "계기목록", "deferred": True, "markerColor": "jangaelist",
+     "allowGroup": "owner", "statsEvenIfGroup": True},
     # LP 무기록(확인용) — 관리자 혼자(allowGroup owner). js/datasets.js 주석 참조. 2026-10-30 복원.
     #   ★allowGroup 이 걸린 리스트는 통계 분모에 넣지 않는다(실적이 아니다) — stats_sources() 가 건너뛴다.
     # 2026-11-08 지도 메뉴에서 내림(onMap False) — 파일·workStatus 그대로

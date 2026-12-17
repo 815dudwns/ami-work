@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-HIDDEN = {"미청구", "미청구불가", "미조치", "미조치lte", "미보강완료", "미보강불가"}   # 2026-12-08 owner-only lists (+12-15 미보강(완료)·(불가))
+HIDDEN = {"미청구", "미청구불가", "미조치", "미조치lte", "미보강완료", "미보강불가", "장애"}   # 2026-12-08 owner-only lists (+12-15 미보강(완료)·(불가), +12-17 장애)
 PUBLIC_MAP = {"합동", "한산교체", "미보강"}   # 2026-12-15 미보강 added (public)
 
 NODE = r"""

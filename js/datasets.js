@@ -156,8 +156,11 @@ const DATASET_REGISTRY = [
     //     지도에 되살리려면 onMap 을 지우고 map.js 의 ALL 에 '장애' 를 다시 넣으면 된다.
     //   ※같은 날 고압철거도 함께 내렸다가 되살렸다 — 고압은 미착수 4건이 남아 있었다.
     //     장애는 미착수 0건이라 내린 채로 둔다.
+    //   ★2026-12-17 관리자 전용으로 다시 올림(영준님 "그때 장애리스트 나에게만 띄워줘") — onMap:false 뺌,
+    //     allowGroup owner + statsEvenIfGroup(통계 분모 그대로) + deferred, 마커 탄 주황(markerColor 'jangaelist'), 데이터 그대로.
     { code: 'j', file: './data/jangae-data.json', category: '장애', label: null, uiLabel: '장애',
-      metersKey: '계기목록', onMap: false },
+      metersKey: '계기목록', deferred: true, markerColor: 'jangaelist',
+      allowGroup: 'owner', statsEvenIfGroup: true },
     // LP 무기록(확인용) — 보강현황 9/8판에서 **한전이 숨긴 행**(우리 대상에서 뺀 것) 중
     //   awms 26년시공앱·불가앱에 우리 기록이 전혀 없는데 LP 는 올라온 개소(2026-09-15 전 지사로 확대).
     //   누가 어떻게 붙였는지 확인하려고 띄우는 **임시 리스트**다(영준님 2026-09-15).

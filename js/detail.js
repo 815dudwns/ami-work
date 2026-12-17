@@ -32,17 +32,24 @@ let currentSortMode = 'none';
 //   ※전산화번호가 실린 필드 이름이 데이터셋마다 다르다 — 합동 종로는 `변대주전산화`,
 //     25미청구·미청구불가는 `변대주번호` 다. 뜻이 같으니 여기서 하나로 읽는다.
 //     ★데이터 쪽 이름을 바꾸지 않는다(빌더·게이트가 그 이름으로 검사한다).
+// DCU 칸에 온 LTE 모뎀 번호(LTE_IV 숫자 10 · 4764/47S3/G1S3 + 7)는 DCU 가 아니다 — 화면에선 없는 것으로(2026-12-17,
+//   영준님 "그것은 위에 변대주 필드에서 빼기로 했어"). 데이터는 그대로, 통신방식은 띠에 'LTE' 글자로(commKindOf).
+//   = scripts/validate_bdju.py LTE_IN_DCU
+function dcuIdOf(m) {
+    const v = String((m && m.DCUID) || '').trim();
+    return /^([0-9]{10}|(4764|47S3|G1S3)[0-9]{7})$/.test(v.toUpperCase()) ? '' : v;
+}
 function poleNoOf(m) {
     return (m && (m.변대주전산화 || m.변대주번호)) || '';
 }
 function poleIdOf(m) {
-    return `${poleNoOf(m)}|${(m && m.DCUID) || ''}`;
+    return `${poleNoOf(m)}|${dcuIdOf(m)}`;
 }
 function isPoleCommon(meters) {
     // 지도에서 추가한 개소의 자리 행(_addedSite)은 계기가 아니다 — 판정에서 뺀다
     meters = (meters || []).filter(m => m && !m._addedSite);
     if (!meters.length) return false;
-    if (!(poleNoOf(meters[0]) || meters[0].DCUID)) return false;
+    if (!(poleNoOf(meters[0]) || dcuIdOf(meters[0]))) return false;
     return meters.every(m => poleIdOf(m) === poleIdOf(meters[0]));
 }
 
@@ -89,7 +96,7 @@ function dcuLedgerLine(m) {
     // ① 우리 리스트에 DCUID 가 실려 있는데 그 변대주가 대장에 없다 -> **아무것도 안 쓴다.**
     //    원장 DCUID 를 그리지도 않고 'DCU 없음' 글자도 찍지 않는다 —
     //    대장이 원천인데 대장에 없으니 할 말이 없다.
-    if (String(m.DCUID || '').trim()) return '';
+    if (dcuIdOf(m)) return '';
     // ② 변대주 값은 있는데 대장 조회로 DCU 를 못 찾았다 -> **'DCU 없음'**.
     //    빈칸이 아니라 판별 결과다 — 그 개소는 DCU 통신이 아니다.
     if (poleNoOf(m) || m.변대주) return 'DCU 없음';
@@ -171,7 +178,7 @@ function commKindsOf(meters) {
 //     종로맵(jongno-combined/js/detail.js)과 형식·복사값을 맞춘 것이다.
 function poleDisplay(m, iconSvg, btnStyle) {
     const poleNo = poleNoOf(m);
-    const dcu = (m && m.DCUID) || '';
+    const dcu = dcuIdOf(m);
     let valHtml, copyVal;
     if (poleNo) {
         // DCU 차수(끝 2자리)는 전산화번호에 이어 붙은 형태일 때만 회색으로 뗀다. LTE 는 없다.
@@ -1121,7 +1128,7 @@ function renderMetersList() {
         //   ★대장 조회를 거친 리스트는 대장에 없는 개소의 원장 DCUID 를 그리지 않는다
         //     (poleMeterForDisplay). 그 개소는 'DCU 없음' 이지 'DCU 가 이것' 이 아니다.
         const poleM = poleMeterForDisplay(meter);
-        if (!commonDcuShown && (poleNoOf(poleM) || poleM.DCUID)) {
+        if (!commonDcuShown && (poleNoOf(poleM) || dcuIdOf(poleM))) {
             const P_ICON = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
             const p = poleDisplay(poleM, P_ICON, 'margin-left:3px;');
             // 대장 묶음(DCU ID·통신방식·회선상태·철거판정)은 변대주 줄에 이어 붙인다.
@@ -1919,7 +1926,7 @@ function jangaeTreeHtml(g, idx = 0, tot = 1, checkedList = []) {
     if (g.기술타입) head.push(`<b>${esc(g.기술타입)}</b>`);
     if (g.변대주명) head.push(`변대주 ${esc(g.변대주명)}`);
     else if (g.변대주) head.push(`변대주 ${esc(g.변대주)}`);
-    if (g.DCUID) head.push(`DCU ${esc(g.DCUID)}`);
+    if (dcuIdOf(g)) head.push(`DCU ${esc(dcuIdOf(g))}`);   // LTE 번호면 안 씀(2026-12-17)
     if (g.작업일) head.push(`작업 ${esc(g.작업일).slice(5)}`);
     const worker = [g.작업자1, g.작업자2].filter(Boolean).join('·');
     if (worker) head.push(esc(worker));
