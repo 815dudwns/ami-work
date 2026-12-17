@@ -439,10 +439,18 @@ def ws_states(keys):
         from status_key import encode_key
 
         def get(k):
+            import time
             u = f'{WS_URL}/{urllib.parse.quote(encode_key(k), safe="")}.json'
-            v = json.load(urllib.request.urlopen(authed(u), timeout=60))
+            for i in range(4):          # 읽기 전용 GET — 끊기면(SSL EOF 등) 잠깐 쉬고 다시
+                try:
+                    v = json.load(urllib.request.urlopen(authed(u), timeout=60))
+                    break
+                except OSError:
+                    if i == 3:
+                        raise
+                    time.sleep(2 * (i + 1))
             return k, ({f: v.get(f) for f in ('state', 'updatedAt', 'updatedByName')} if isinstance(v, dict) else None)
-        with ThreadPoolExecutor(6) as ex:
+        with ThreadPoolExecutor(4) as ex:
             cache.update(dict(ex.map(get, need)))
         WS_BULGA.write_text(json.dumps(cache, ensure_ascii=False, indent=0), encoding='utf-8')
     return cache
@@ -454,12 +462,81 @@ def addr_forms(a):
     a = ws(a)
     out = {re.sub(r'\s+', '', a)}
     m = re.match(r'^(.*?)\s*\(([^()]+)\)\s*$', a)
+    parts = [a]
     if m:
         out.add(re.sub(r'\s+', '', m.group(1)))
+        parts.append(m.group(1))
         head = re.match(r'^((?:서울특별시|서울)\s+\S+구)\s', a)
         if head:
             out.add(re.sub(r'\s+', '', head.group(1) + ' ' + m.group(2)))
+            parts.append(head.group(1) + ' ' + m.group(2))
+    # 핵심 꼴(2026-12-17) — 지번 '구 동 [산]본번-부번' · 도로명 '구 길 번호' 까지만(뒤 층·건물명·호 무시, 부번 0 은 없는 것과 같게).
+    for x in parts:
+        x = re.sub(r'^(서울특별시|서울)\s+', '', x)
+        k = re.match(r'^(\S+구)\s+(\S+(?:동|가))\s+(산)?\s*(\d+)(?:-(\d+))?(?!\d)', x)
+        if k and not re.search(r'(로|길)$', k.group(2)):
+            sub = k.group(5) if k.group(5) and k.group(5) != '0' else ''
+            out.add(f'#J{k.group(1)}{k.group(2)}{k.group(4)}{"-" + sub if sub else ""}')   # '산' 표기 차이는 같은 곳으로(지오코더마다 다름)
+        k = re.match(r'^(\S+구)\s+(\S+(?:로|길))\s*(\d+)(?:-(\d+))?(?!\d)', x)
+        if k:
+            sub = k.group(4) if k.group(4) and k.group(4) != '0' else ''
+            out.add(f'#R{k.group(1)}{k.group(2)}{k.group(3)}{"-" + sub if sub else ""}')
     return out
+
+
+def _yymmdd(d):
+    d = re.sub(r'\D', '', str(d or ''))[:8]
+    return f'{d[2:4]}/{d[4:6]}/{d[6:8]}' if len(d) == 8 else ''
+
+
+def done_evidence(rows):
+    """계기번호 -> [(YYYYMMDD, 누가, 근거, 주소꼴 set, 주소 원문)] — 완료 근거마다 장소(2026-12-17 옮겨 달린 계기 판정).
+    지도 완료(이전상태키 workStatus complete) · 보강현황 현장앱/26년시공앱 · 합동 작업일 · 25미청구 최종시공일."""
+    import glob
+    import sqlite3
+    meters = {norm_meter(r.get('계기번호')) for r in rows}
+    out = {m: [] for m in meters}
+    wsd = ws_states([k for r in rows for k in (r.get('이전상태키') or [])])
+    for r in rows:
+        m = norm_meter(r.get('계기번호'))
+        for k in (r.get('이전상태키') or []):
+            v = wsd.get(k) or {}
+            if v.get('state') == 'complete':
+                a = k.split('|')[0]
+                out[m].append((kst_day(v.get('updatedAt')), ws(v.get('updatedByName')), '지도 완료', addr_forms(a), a))
+    con = sqlite3.connect(ROOT / 'data/ami.db')
+    for n1, n2, ji, do, a1, a2 in con.execute('SELECT 계기번호_norm, 계기번호_2, 지번, 도로명, "현장앱", "26년시공앱" FROM boranggi'):
+        for m in {norm_meter(n1), norm_meter(n2)} & meters:
+            d = next((re.sub(r'\D', '', str(x))[:8] for x in (a1, a2) if re.match(r'^\d{4}-\d{2}-\d{2}', str(x or ''))), '')
+            if d and (ji or do):
+                fs = set().union(*[addr_forms(x) for x in (ji, do) if x])
+                out[m].append((d, '', '보강현황', fs, ws(ji or do)))
+    con.close()
+    for pat, field, who, why in (('data/hapdong-data.json', '작업일', '작업자', '합동'),
+                                 ('data/hapdong-completed-archive-*.json', '작업일', '작업자', '합동'),
+                                 ('data/michunggu-data.json', '최종시공일', '시공자', '25미청구'),
+                                 ('data/michunggu-completed-archive-*.json', '최종시공일', '시공자', '25미청구')):
+        for f in sorted(glob.glob(str(ROOT / pat))):
+            for x in json.loads(Path(f).read_text(encoding='utf-8')):
+                m = norm_meter(x.get('계기번호'))
+                d = re.sub(r'\D', '', str(x.get(field) or ''))[:8]
+                if m in meters and len(d) == 8:
+                    fs = set().union(*[addr_forms(x.get(k)) for k in ('주소', '도로명주소', '지번주소') if x.get(k)])
+                    out[m].append((d, ws(x.get(who)), why, fs, ws(x.get('주소'))))
+    return out
+
+
+def place_cmp(a_forms, b_forms):
+    """'same' · 'diff' · 'unknown'(지번끼리·도로명끼리 견줄 꼴이 없음 — 도로명만 있는 행 vs 지번 기록 같은 것)."""
+    if a_forms & b_forms:
+        return 'same'
+    ka = {f[:2] for f in a_forms if f.startswith('#')}
+    kb = {f[:2] for f in b_forms if f.startswith('#')}
+    return 'diff' if ka & kb else 'unknown'
+
+
+def here_forms(r):
+    return set().union(*[addr_forms(r.get(f)) for f in ('주소', '지번주소', '도로명주소') if r.get(f)])
 
 
 def short_addr(a):
@@ -657,17 +734,45 @@ def fill_v1(rows_out):
         if v is None:
             st['v1 줄 못 찾음'] += 1
             continue
-        locked = {'변대주', '변대주번호', 'DCUID'} if r.get('대장출처') else set()
+        # ★2026-12-17 영준님 "어제 주과장이 준 걸로 줘야지" — 변대주·인입주·고객번호는 v1 이 이긴다(덮기, v1 이 빈칸이면 그대로).
+        #   변대주 이름이 바뀐 행은 옛 DCU·번호·대장 묶음을 남기지 않고 v1 이름으로 대장(dcu_master)에서 다시 맞춘다.
         got = False
+        renamed = False
+        cat = r.get('category') or ''
         for f in ('변대주', '인입주'):
-            if f not in locked and not _clean(r.get(f)) and _ok(f, v[f]):
-                r[f] = v[f]; st[f'칸 {f}'] += 1; got = True
+            nv = v[f] if _ok(f, v[f]) else ''
+            old = _clean(r.get(f))
+            if nv and _nows(nv) != _nows(old):
+                r[f] = nv
+                st[f'{"덮음" if old else "채움"} {f}'] += 1
+                got = True
+                if old:
+                    V1_OVERRIDE.append({'계기번호': r.get('계기번호'), '칸': f, '이전': old, 'v1': nv})
+                if f == '변대주':
+                    renamed = True
         c = v['고객번호']
         if c.isdigit() and len(c) < 10:
             c = c.zfill(10)
-        if not _clean(r.get('고객번호')) and re.fullmatch(r'\d{10}', c):
-            r['고객번호'] = c; st['칸 고객번호'] += 1; got = True
-        if 'DCUID' not in locked and not _clean(r.get('DCUID')):
+        old = _clean(r.get('고객번호'))
+        if re.fullmatch(r'\d{10}', c) and c != old:
+            r['고객번호'] = c
+            st[f'{"덮음" if old else "채움"} 고객번호'] += 1
+            got = True
+            if old:
+                V1_OVERRIDE.append({'계기번호': r.get('계기번호'), '칸': '고객번호', '이전': old, 'v1': c})
+        if renamed:
+            for k in ('DCUID', '변대주번호', '변대주전산화'):
+                if _clean(r.get(k)):
+                    st[f'이름 바뀌어 비움 {k}'] += 1
+                if k == '변대주전산화':
+                    r.pop(k, None)
+                else:
+                    r[k] = ''
+            if r.get('대장출처'):
+                for k in ('대장출처', 'DCU차수', 'DCU통신방식', '회선상태', '철거판정'):
+                    r.pop(k, None)
+                st['이름 바뀌어 대장 묶음 뺌'] += 1
+        if (renamed or not r.get('대장출처')) and not _clean(r.get('DCUID')):
             name = _nows(_clean(r.get('변대주')))
             d, how = '', ''
             v10 = v['DCUID'] if len(v['DCUID']) == 10 else ''      # 11자리는 DCU 가 아니라 LTE 모뎀(아래)
@@ -683,7 +788,7 @@ def fill_v1(rows_out):
                 d = ''
             if d:
                 r['DCUID'] = d; st[f'칸 DCUID ({how})'] += 1; got = True
-                if not num and '변대주번호' not in locked:
+                if not num:
                     r['변대주번호'] = d[:8]; st['칸 변대주번호(DCUID 앞 8)'] += 1
             elif how:
                 st[how] += 1
@@ -712,6 +817,7 @@ def fill_v1(rows_out):
     return st
 
 
+V1_OVERRIDE = []  # v1 이 덮은 칸(이전 값 있던 것만) — 보고용 /tmp/relay/v1_override_*.json
 LTE_DIFF = []     # v1 LTE 모뎀 번호가 우리 모뎀 기록과 다른 계기(우리 값 유지) — 보고용
 
 
@@ -900,7 +1006,10 @@ def main():
     print(f'[미보강] coordinates unified per 주소: {mc} · 아카이브·리스트 키 더한 행 {add_archive_keys(rows_out)}')
     print(f'[미보강] DCU 칸 LTE 번호 {dict(strip_lte_dcu(rows_out))}')
     print(f'[미보강] 빈 상세 채우기 {dict(sorted(fill_detail(rows_out).items()))}')
-    print(f'[미보강] v1 빈 칸 채우기 {dict(sorted(fill_v1(rows_out).items()))}')
+    n0 = len(V1_OVERRIDE)
+    print(f'[미보강] v1 덮기·채우기 {dict(sorted(fill_v1(rows_out).items()))}')
+    for x in V1_OVERRIDE[n0:]:
+        x['리스트'] = CATEGORY
     print(f'[미보강] DCU 통신방식 싣기 {dict(add_dcu_comm(rows_out))}')
     # 영구 축(2026-12-16 영준님 "불가 내역 리스트를 받았잖아, 그러면 제외해야지") — 최신 설치불가 스냅숏 계기는 미보강(공개)에서
     #   빼서 미보강(불가)로. 행 정보·전 리스트·이전상태키 그대로, 불가 사유 = 설치불가 사유 / 상세, 출처 = '26년 설치불가(MM/DD)'.
@@ -914,7 +1023,7 @@ def main():
     for r in cand:
         fails = [k for k in (r.get('이전상태키') or []) if (wsd.get(k) or {}).get('state') == 'fail']
         here = set().union(*[addr_forms(r.get(f)) for f in ('주소', '지번주소', '도로명주소') if r.get(f)])
-        if fails and not any(addr_forms(k.split('|')[0]) & here for k in fails):
+        if fails and not any(place_cmp(addr_forms(k.split('|')[0]), here) != 'diff' for k in fails):
             r['불가전주소'] = short_addr(fails[0].split('|')[0])
             stay.append(r)
         else:
@@ -936,20 +1045,23 @@ def main():
          '남김': [{'계기번호': r['계기번호'], '주소': r['주소'], '불가전주소': r['불가전주소'],
                    '설치불가': ' / '.join(x for x in b_got[norm_meter(r['계기번호'])][:2] if x)} for r in stay]},
         ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
-    gate_and_write(rows_out, out, CATEGORY, OUT_TPL, JS)
+    # 미보강 공개 쓰기는 아래(완료·불가에서 옮겨 오는 행을 더한 뒤)
     MOVED.write_text(json.dumps(moved, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     print(f'moved off source lists: {dict(Counter(LIST_NAME[m["리스트"]] for m in moved))} '
           f'({len({m["계기번호"] for m in moved}):,} meters)')
-    report(CATEGORY, rows_out, out, cache)
 
     all_noaddr = list(noaddr)
+    adm_built = {}
     dd = done_dates(adm_sel['d'])
     for code, a in ADMIN_LISTS.items():
         r_out, o, _mv, na, mc = build(adm_sel[code], adm_snap, ADMIN_SRC_ORDER, cache, JS)
         print(f'[{a["category"]}] 아카이브·리스트 키 더한 행 {add_archive_keys(r_out)}')
         print(f'[{a["category"]}] DCU 칸 LTE 번호 {dict(strip_lte_dcu(r_out))}')
         print(f'[{a["category"]}] 빈 상세 채우기 {dict(sorted(fill_detail(r_out).items()))}')
-        print(f'[{a["category"]}] v1 빈 칸 채우기 {dict(sorted(fill_v1(r_out).items()))}')
+        n0 = len(V1_OVERRIDE)
+        print(f'[{a["category"]}] v1 덮기·채우기 {dict(sorted(fill_v1(r_out).items()))}')
+        for x in V1_OVERRIDE[n0:]:
+            x['리스트'] = a['category']
         print(f'[{a["category"]}] DCU 통신방식 싣기 {dict(add_dcu_comm(r_out))}')
         all_noaddr += na
         lists_txt = {x['계기번호']: ' · '.join(f"{LIST_NAME.get(l['리스트'], l['리스트'])}"
@@ -979,12 +1091,85 @@ def main():
                   '설치불가일': b_got[norm_meter(m)][2][:10]} for m in both], ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
             print(f'[{a["category"]}] 설치불가 {b_snap} 에도 있는 계기(옮기지 않음, 목록만) {len(both)} -> '
                   f'{INBOX.relative_to(ROOT)}/done_and_bulga.json')
+        adm_built[code] = (r_out, o, mc)
+
+    # ★2026-12-17 영준님 "이런 거 어제 정리했잖아" — 다른 주소에서 친 기록(완료·불가)은 지금 주소 기준으로 일이 남은 것:
+    #   미보강(완료)·(불가) 에서 미보강(공개)로 옮기고 상세 작업자 줄에 전 주소. 지금 주소에도 근거가 있으면 그대로(진짜 완료·불가).
+    #   합동·한산교체 지도에 있는 계기는 공개 리스트에 겹쳐 올리지 않는다(미보강 공개 규칙과 같음).
+    keep_pub = {x['계기번호'] for x in rows if any(l['리스트'] in KEEP_LISTS for l in x['지도리스트'])}
+    move_log = {'완료→공개': [], '불가→공개': []}
+    why_stay = {'d': Counter(), 'f': Counter()}
+    r_d, o_d, mc_d = adm_built['d']
+    ev = done_evidence(r_d)
+    mv = []
+    for r in r_d:
+        es = ev.get(norm_meter(r['계기번호'])) or []
+        here = here_forms(r)
+        if not es:
+            why_stay['d']['완료 근거 장소 모름(awms 등록만·근거 없음)'] += 1; continue
+        cmp_ = [place_cmp(e[3], here) for e in es]
+        if 'same' in cmp_:
+            why_stay['d']['지금 주소에 근거 있음'] += 1; continue
+        if 'diff' not in cmp_:
+            why_stay['d']['지번·도로명 대조 불가'] += 1; continue
+        es = [e for e, c in zip(es, cmp_) if c == 'diff']
+        if r['계기번호'] in keep_pub:
+            why_stay['d']['합동·한산교체 지도에 있음'] += 1; continue
+        e = sorted(es)[0]
+        r['전작업표시'] = ' '.join(x for x in ('작업자', e[1], _yymmdd(e[0]), f'완료({short_addr(e[4])})') if x)
+        mv.append(r)
+        move_log['완료→공개'].append({'계기번호': r['계기번호'], '주소': r['주소'], '구': gu_of(r['주소']), '근거': e[2],
+                                   '전주소': e[4], '누가': e[1], '날짜': e[0]})
+    ids = {id(r) for r in mv}
+    rows_out += mv
+    out += [(x, r) for x, r in o_d if id(r) in ids]
+    adm_built['d'] = ([r for r in r_d if id(r) not in ids], [(x, r) for x, r in o_d if id(r) not in ids], mc_d)
+
+    r_f, o_f, mc_f = adm_built['f']
+    wsf = ws_states([k for r in r_f for k in (r.get('이전상태키') or [])])
+    mv = []
+    for r in r_f:
+        fails = [k for k in (r.get('이전상태키') or []) if (wsf.get(k) or {}).get('state') == 'fail']
+        if not fails:
+            why_stay['f']['지도 불가 기록 없음(엑셀·awms 불가)'] += 1; continue
+        here = here_forms(r)
+        cmp_ = [place_cmp(addr_forms(k.split('|')[0]), here) for k in fails]
+        if 'same' in cmp_:
+            why_stay['f']['지금 주소에서 불가'] += 1; continue
+        if 'diff' not in cmp_:
+            why_stay['f']['지번·도로명 대조 불가'] += 1; continue
+        fails = [k for k, c in zip(fails, cmp_) if c == 'diff']
+        if r['계기번호'] in keep_pub:
+            why_stay['f']['합동·한산교체 지도에 있음'] += 1; continue
+        r['불가전주소'] = short_addr(fails[0].split('|')[0])
+        mv.append(r)
+        v = wsf.get(fails[0]) or {}
+        move_log['불가→공개'].append({'계기번호': r['계기번호'], '주소': r['주소'], '구': gu_of(r['주소']), '전주소': fails[0].split('|')[0],
+                                   '누가': ws(v.get('updatedByName')), '날짜': kst_day(v.get('updatedAt'))})
+    ids = {id(r) for r in mv}
+    rows_out += mv
+    out += [(x, r) for x, r in o_f if id(r) in ids]
+    adm_built['f'] = ([r for r in r_f if id(r) not in ids], [(x, r) for x, r in o_f if id(r) not in ids], mc_f)
+    for k, v in move_log.items():
+        print(f'[옮겨 달린 계기] {k} {len(v)} · 구 {dict(Counter(x["구"] for x in v).most_common())}')
+    print(f'[옮겨 달린 계기] 남김 이유 완료 {dict(why_stay["d"])} · 불가 {dict(why_stay["f"])}')
+    (INBOX / 'moved_meters_20261217.json').write_text(json.dumps(
+        {**move_log, '남김이유': {k: dict(v) for k, v in why_stay.items()}}, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+
+    mc_b = unify_coords(rows_out)
+    print(f'[미보강] 옮겨 온 행 더한 뒤 rows {len(rows_out):,} · coordinates unified {mc_b}')
+    gate_and_write(rows_out, out, CATEGORY, OUT_TPL, JS)
+    report(CATEGORY, rows_out, out, cache)
+    for code, a in ADMIN_LISTS.items():
+        r_out, o, mc = adm_built[code]
         print(f'[{a["category"]}] coordinates unified per 주소: {mc}')
         gate_and_write(r_out, o, a['category'], a['out'], JS)
         report(a['category'], r_out, o, cache)
         if code == 'd':
             print(f'[{a["category"]}] 완료일 {dict(Counter(r.get("완료근거") or "(모름)" for r in r_out))} · 11/30 이전 '
                   f'{sum(1 for r in r_out if r.get("11/30 이전 완료"))}')
+    (INBOX / 'v1_override.json').write_text(json.dumps(V1_OVERRIDE, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    print(f'v1 이 덮은 칸 {dict(Counter(x["칸"] for x in V1_OVERRIDE))} -> {INBOX.relative_to(ROOT)}/v1_override.json')
     (INBOX / 'v1_lte_diff.json').write_text(json.dumps(LTE_DIFF, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     print(f'v1 LTE 모뎀이 우리 모뎀 기록과 다름(우리 값 유지) {len(LTE_DIFF)} -> {INBOX.relative_to(ROOT)}/v1_lte_diff.json')
     NOADDR_OUT.write_text(json.dumps(all_noaddr, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
