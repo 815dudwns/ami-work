@@ -197,11 +197,15 @@ def query(sid, params, timeout=120):
 #              -> WHM_NO(철거) · CREMO_WHM_NO(신설 = 목록의 WHM_NO10) · CNTR_NO  (FMPMTR1100.js unmaskMeterId 와 같은 요청)
 #   주소:      GET  /ami/mob/mtr/mobMtr1000/getDetail?HDQR_CD=&CONS_NO=&CONS_TGT_SEQNO= -> WRK_PLCE_ADDR_CTT(전체)
 #   ★열람 기록 최소화(영준님 "합동시공 계기가 500개면 500번 클릭해야 해?"): 받아 둔 원본이 있는 행은 절대 부르지 않는다,
-#     빌더가 버릴 행(고압)도 안 부른다, 호출 사이 1초 이상, 하루 상한 UNMASK_DAILY_CAP 행(넘으면 멈추고 '마스킹됨'으로 남김).
+#     빌더가 버릴 행(고압)도 안 부른다, 하루 상한 UNMASK_DAILY_CAP 행(넘으면 멈추고 '마스킹됨'으로 남김).
+#   ★2026-12-18 영준님 "300 은 말이 안 된다 — 한창 많으면 조당 100개, 14개 조가 올린다": 상한 2,000(14조 x 100 + 여유),
+#     간격 0.3초(1,400행 x 2호출 약 14분). 연속 실패 3번이면 1초로 늦춘다(자동 완화).
 UNMASK_URL_IDS = "https://awms.kdn.com/ami/mob/mtr/mobMtr5000/selectInstWhmNos"
 UNMASK_URL_ADDR = "https://awms.kdn.com/ami/mob/mtr/mobMtr1000/getDetail"
-UNMASK_DAILY_CAP = 300
-UNMASK_GAP_SEC = 1.0
+UNMASK_DAILY_CAP = 2000
+UNMASK_GAP_SEC = 0.3
+UNMASK_GAP_SLOW = 1.0        # 연속 실패 UNMASK_SLOW_AFTER 번이면 이 간격으로
+UNMASK_SLOW_AFTER = 3
 UNMASK_LOG = OUT_DIR / "unmask_log.json"      # 날짜별 해제 호출 수(계기·주소) — 상한 계산에도 씀
 
 
@@ -255,6 +259,7 @@ def unmask_by_api(sid, rows, day, hv=frozenset()):
     today = datetime.now(KST).strftime("%Y%m%d")
     used = log.get(today, {}).get("rows", 0)
     ok, bad, calls = [], [], {"계기": 0, "주소": 0, "rows": 0, "고압 건너뜀": 0, "상한 넘어 남김": 0}
+    gap, fails_in_row = UNMASK_GAP_SEC, 0
     for r in rows:
         if str(r.get("CNTR_CLAS_CD") or "").strip() in hv:
             calls["고압 건너뜀"] += 1          # 빌더가 버릴 행 — 부르지 않는다
@@ -269,20 +274,29 @@ def unmask_by_api(sid, rows, day, hv=frozenset()):
             if {"WHM_NO", "WHM_NO10", "CNTR_NO"} & set(mf):
                 v = unmask_ids(sid, r)
                 calls["계기"] += 1
-                time.sleep(UNMASK_GAP_SEC)
+                time.sleep(gap)
                 for f in ("WHM_NO", "WHM_NO10", "CNTR_NO"):
                     if f in mf and v.get(f):
                         r[f] = v[f]
             if "WRK_PLCE_ADDR_CTT" in mf:
                 a = unmask_addr(sid, r)
                 calls["주소"] += 1
-                time.sleep(UNMASK_GAP_SEC)
+                time.sleep(gap)
                 if a:
                     r["WRK_PLCE_ADDR_CTT"] = a
+            fails_in_row = 0
         except Exception as e:
             print(f"  ★[해제 실패] {r.get('CONS_TGT_SEQNO')}: {e}", file=sys.stderr)
+            fails_in_row += 1
+            if fails_in_row >= UNMASK_SLOW_AFTER and gap < UNMASK_GAP_SLOW:
+                gap = UNMASK_GAP_SLOW
+                print(f"  ★[해제] 연속 실패 {fails_in_row}번 — 간격 {gap}초로 늦춤", file=sys.stderr)
+            time.sleep(gap)
         used += 1
         calls["rows"] += 1
+        if calls["rows"] % 100 == 0:
+            print(f"  [해제 진행] {day} {calls['rows']}행 · 계기 {calls['계기']} · 주소 {calls['주소']} · 오늘 누계 {used}/{UNMASK_DAILY_CAP}",
+                  file=sys.stderr)
         left = masked_fields(r)
         if left:
             r["__maskedFields"] = left
