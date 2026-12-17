@@ -32,6 +32,9 @@ move they are gone from the source lists, so a rerun must not read those lists a
 
     python3 scripts/build_mibogang_data.py              # build + gates (offline)
     python3 scripts/build_mibogang_data.py --fetch-ws   # first read the 묶음 1 status keys (READ-ONLY workStatus GET) for 완료일
+
+★미보강(완료) 근거(2026-12-17): 최신 모뎀작업리스트(+9/18 누적판, MW_WITH_ALL) ∪ 지도 완료 기록(DONE_MAP_BASIS).
+  12월 모뎀작업리스트가 오면 영준님 판단으로 DONE_MAP_BASIS = False(모뎀작업리스트만) — 표 적재는 scripts/load_modem_work_20261102.py 머리 주석.
 """
 import json
 import re
@@ -580,6 +583,65 @@ def modem_work_evidence(meters):
                 e[1] = e[1] or names.get((m, e[0]), '')
     con.close()
     return t, {m: [tuple(e) for e in es] for m, es in out.items()}
+
+
+# ★2026-12-17 13시 영준님 "26 모뎀보강리스트 12월 판 없는데, 지도 기준으로 다시 돌려" — 12월 모뎀작업리스트가 올 때까지
+#   완료 근거 = 모뎀작업리스트 ∪ 지도 완료 기록(상태키 state complete · 그 계기 체크). 12월 판이 들어오면 영준님 판단으로 False.
+DONE_MAP_BASIS = True
+MB_NS = ('미보강', '미보강완료', '미보강불가')
+
+
+def pull_ws_all():
+    """workStatus 통째 읽기 전용 GET 한 번(archive_done_sites.py --pull 과 같은 길). 쓰기 0."""
+    import time
+    import urllib.request
+    from fb_rest import authed
+    cache = INBOX / 'ws_all.json'       # 같은 빌드를 거듭 돌릴 때 30분 안이면 다시 안 받음(data/ 는 git 밖)
+    if cache.exists() and time.time() - cache.stat().st_mtime < 1800:
+        ws_ = json.loads(cache.read_text(encoding='utf-8'))
+        print(f'workStatus 캐시 {len(ws_):,} 키 ({int((time.time() - cache.stat().st_mtime) // 60)}분 전)')
+        return ws_
+    for i in range(4):
+        try:
+            body = urllib.request.urlopen(authed(WS_URL + '.json'), timeout=300).read()
+            ws_ = json.loads(body)
+            if isinstance(ws_, dict) and ws_:
+                break
+            raise ValueError('빈 응답')
+        except (OSError, ValueError) as e:
+            if i == 3:
+                raise
+            print(f'  workStatus 읽기 재시도 {i + 1}: {e}')
+            time.sleep(5 * (i + 1))
+    cache.write_text(json.dumps(ws_, ensure_ascii=False), encoding='utf-8')
+    print(f'workStatus 읽기 전용 {len(ws_):,} 키')
+    return ws_
+
+
+def map_done_evidence(rows, ws_all):
+    """계기번호 -> [(YYYYMMDD, 누가, '지도 완료'|'지도 체크')] — 그 계기의 상태키(이전상태키 + 미보강 세 리스트 자기 키)에서
+    state complete 이거나 그 계기 체크. 키 주소가 지금 주소와 다른 곳이면 근거 아님(옮겨 달린 계기 규칙, 표기 차이는 같은 곳)."""
+    from status_key import encode_key
+    out = {}
+    for r in rows:
+        m = norm_meter(r['계기번호'])
+        here = here_forms(r)
+        keys = list(r.get('이전상태키') or []) + [f"{r['주소']}|{ns}" for ns in MB_NS]
+        for k in dict.fromkeys(keys):
+            v = ws_all.get(encode_key(k))
+            if not isinstance(v, dict):
+                continue
+            if place_cmp(addr_forms(k.split('|')[0]), here) == 'diff':
+                continue
+            if v.get('state') == 'complete':
+                out.setdefault(m, []).append((kst_day(v.get('updatedAt')), ws(v.get('updatedByName')), '지도 완료'))
+            mc = (v.get('meterChecks') or {})
+            c = mc.get(encode_key(m)) or mc.get(m)
+            if isinstance(c, dict) and c.get('checked'):
+                out.setdefault(m, []).append((kst_day(c.get('ts')) if c.get('ts') else '', ws(c.get('by') or c.get('byName')), '지도 체크'))
+            elif not c and m in (v.get('checkedMeters') or []):
+                out.setdefault(m, []).append(('', '', '지도 체크'))
+    return out
 
 
 def here_forms(r):
@@ -1211,11 +1273,19 @@ def main():
         x_of.update({id(r): x for x, r in adm_built[code][1]})
     cur = [('b', r) for r in rows_out] + [('d', r) for r in adm_built['d'][0]] + [('f', r) for r in adm_built['f'][0]]
     mw_t, mw = modem_work_evidence({norm_meter(r['계기번호']) for _, r in cur})
+    mapev = map_done_evidence([r for _, r in cur], pull_ws_all()) if DONE_MAP_BASIS else {}
+    n_map_only = Counter()
     d_keys = [k for c, r in cur if c == 'd' for k in (r.get('이전상태키') or [])]
     wsd2 = ws_states(d_keys)
     dest, log = {}, {'완료→공개': [], '완료→불가': [], '공개→완료': [], '불가→완료': [], '지사 다름(공개, 목록)': [],
                      '옮겨 달린 계기라 공개 그대로': []}
     who_top = Counter()
+
+    def _d_bulga(r, m):
+        fails = [k for k in (r.get('이전상태키') or []) if (wsd2.get(k) or {}).get('state') == 'fail']
+        cmp_ = [place_cmp(addr_forms(k.split('|')[0]), here_forms(r)) for k in fails]
+        return 'same' in cmp_ or (m in b_got and 'diff' not in cmp_)
+
     for c, r in cur:
         m = norm_meter(r['계기번호'])
         es = sorted(mw.get(m) or [])
@@ -1240,6 +1310,24 @@ def main():
                 if r['완료일'] and r['완료일'] <= '20261130':
                     r['11/30 이전 완료'] = True
                 who_top[e[1] or '(이름 없음)'] += 1
+        elif c == 'd' and _d_bulga(r, m):
+            # v.3 그대로 — 완료 리스트 행에 불가 근거(최신 설치불가 · 같은 주소 지도 불가)가 있으면 지도 완료 기록보다 먼저 불가로
+            to = 'f'
+            if m in b_got and not r.get('불가사유'):
+                a_, b_, d_ = b_got[m]
+                r['불가사유'], r['불가상세'], r['설치불가일'] = a_, b_, d_[:10]
+        elif mapev.get(m) and not r.get('전작업표시'):
+            to = 'd'
+            e = sorted(mapev[m], key=lambda x: (x[2] != '지도 완료', x[0] or '99999999'))[0]   # 완료 먼저, 이른 날
+            d8 = e[0]
+            head = '작업자' if e[2] == '지도 완료' else '체크'
+            r['awms작업표시'] = ' '.join(x for x in (head, e[1], f'{d8[4:6]}/{d8[6:8]}' if len(d8) == 8 else '') if x)
+            r['완료일'], r['완료근거'] = d8, e[2]
+            r.pop('11/30 이전 완료', None)
+            if d8 and d8 <= '20261130':
+                r['11/30 이전 완료'] = True
+            who_top[e[1] or '(이름 없음)'] += 1
+            n_map_only[(c, e[2])] += 1
         elif c == 'd':
             fails = [k for k in (r.get('이전상태키') or []) if (wsd2.get(k) or {}).get('state') == 'fail']
             here = here_forms(r)
@@ -1270,6 +1358,7 @@ def main():
         adm_built[code] = (rr, [(x_of[id(r)], r) for r in rr], unify_coords(rr))
     print(f'[1번 = 모뎀작업리스트 {mw_t}] ' + ' · '.join(f'{k} {len(v)}' for k, v in log.items())
           + f' · 결과 미보강 {len(rows_out):,} · 완료 {len(adm_built["d"][0]):,} · 불가 {len(adm_built["f"][0]):,}')
+    print(f'[1번] 지도 기록만으로 완료 {sum(n_map_only.values())} {dict(n_map_only)}')
     print(f'[1번] 완료 구별 {dict(Counter(gu_of(r["주소"]) for r in adm_built["d"][0]).most_common())} · 작업자 상위 {who_top.most_common(8)}')
     (INBOX / 'reclass_modemwork_20261217.json').write_text(json.dumps(
         {'표': mw_t, **log, '작업자': dict(who_top.most_common())}, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
