@@ -6,9 +6,17 @@ and the MAC into '모뎀MAC1' + '모뎀MAC2'; row 2 is a sub-header (위험개�
 Here: header = row 1 (empty / duplicate names get the sub-header text or col_N), data from row 3.
   계기번호_norm = 계기번호1 (left-pad 2 with 0 if it is a single digit) + 계기번호2 (left-pad 9) — letters kept, upper-cased.
   mac_norm      = 모뎀MAC1 + 모뎀MAC2, upper-cased, no padding (MAC has 11 or 12 characters — never zfill).
-Idempotent: drops and recreates the table. snapshot = 20261102, src_file = the file name.
+Idempotent: drops and recreates the table. snapshot = the date, src_file = the file name.
 
     python3 scripts/load_modem_work_20261102.py [--db data/ami.db]
+    python3 scripts/load_modem_work_20261102.py --src <모뎀작업리스트_YYYYMMDD.xlsx> --date YYYYMMDD [--db data/ami.db]
+
+★Next edition (영준님 2026-12-17 "최신 거 더 오면 그것으로 다시 할 거야"): the 미보강(완료) list = meters in the LATEST
+  모뎀작업리스트 (+ the 9/18 cumulative modem_work_all). When a new file arrives (e.g. 모뎀작업리스트_20261215.xlsx):
+    1. keep the original in data/inbox_jdg_<received>/
+    2. python3 scripts/load_modem_work_20261102.py --src <that xlsx> --date 20261215 --db <main data/ami.db>
+       -> table modem_work_20261215 (the date is in the name; the builder picks the largest modem_work_YYYYMMDD)
+    3. python3 scripts/build_mibogang_data.py   (no code change) -> gates · enc · main sync as usual
 """
 import re
 import sqlite3
@@ -19,7 +27,13 @@ import openpyxl
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = Path('/Users/woodelight/Projects/ami-work/data/inbox_jdg_20261105/모뎀작업리스트_20261102누적.xlsx')
-TABLE = 'modem_work_20261102'
+DATE = '20261102'
+if '--src' in sys.argv:
+    SRC = Path(sys.argv[sys.argv.index('--src') + 1])
+if '--date' in sys.argv:
+    DATE = sys.argv[sys.argv.index('--date') + 1]
+    assert re.fullmatch(r'\d{8}', DATE), '--date YYYYMMDD'
+TABLE = f'modem_work_{DATE}'
 
 
 def txt(v):
@@ -64,7 +78,7 @@ def main():
             bad += 1
         mac = re.sub(r'[^0-9A-Za-z]', '', vals[m1] + vals[m2]).upper()
         con.execute(f'INSERT INTO "{TABLE}" VALUES (' + ','.join('?' * len(allc)) + ')',
-                    vals + [meter, mac, '20261102', SRC.name])
+                    vals + [meter, mac, DATE, SRC.name])
         n += 1
     con.execute(f'CREATE INDEX IF NOT EXISTS "ix_{TABLE}_meter" ON "{TABLE}"("계기번호_norm")')
     con.execute(f'CREATE INDEX IF NOT EXISTS "ix_{TABLE}_mac" ON "{TABLE}"("mac_norm")')

@@ -726,6 +726,9 @@ function mibogangWorkerHtml(meter) {
     if (!meter || !MIBOGANG_CATS.has(meter.category)) return '';
     // 다른 주소에서 완료한 기록 — 빌더가 만든 한 줄 '작업자 박성준 25/08/19 완료(성수동1가 418-4)'(2026-12-17, 옮겨 달린 계기)
     if (meter.전작업표시) return ` · <span style="color:#6b7280;">${escHtml(meter.전작업표시)}</span>`;
+    // 미보강(완료) 근거 = 최신 모뎀작업리스트(2026-12-17 영준님 "근거는 모뎀작업리스트로만") — '작업자 김상권 06/15'(작업자1·작업일자).
+    //   지도 기록은 전 리스트 이력(읽기 전용 창)으로만.
+    if (meter.awms작업표시) return ` · <span style="color:#6b7280;">${escHtml(meter.awms작업표시)}</span>`;
     const recs = _mbRecordsOf(Array.isArray(meter.이전상태키) ? meter.이전상태키 : []);
     const mmdd = v => { const t = (typeof _searchRoTime === 'function') ? _searchRoTime(v) : ''; return t ? t.slice(0, 5) : ''; };
     const gray = t => ` · <span style="color:#6b7280;">${t}</span>`;

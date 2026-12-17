@@ -535,6 +535,53 @@ def place_cmp(a_forms, b_forms):
     return 'diff' if ka & kb else 'unknown'
 
 
+def latest_modem_table(con):
+    """가장 최신 모뎀작업리스트 표 — 이름 modem_work_YYYYMMDD 중 날짜가 가장 큰 것, 없으면 modem_work_all.
+    ★새 판이 오면(예 모뎀작업리스트_20261215.xlsx): scripts/load_modem_work_20261102.py 를 그 파일·표 이름 날짜로 바꿔 적재하고
+      이 빌더만 다시 돌린다(python3 scripts/build_mibogang_data.py) — 표 고르기는 여기서 저절로."""
+    names = [n for (n,) in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'modem_work_%'")]
+    dated = sorted(n for n in names if re.fullmatch(r'modem_work_\d{8}', n))
+    return dated[-1] if dated else 'modem_work_all'
+
+
+MW_STATUS = ('조치완료', '확정')
+# ★최신 판에 9/18 누적판(modem_work_all)도 더한다 — 11/02 판은 누적이 아니다(5,741행·계기 5,548, 9/18 판 66,679행과 겹치는 계기 2,860).
+#   최신 판만 보면 9/18 판에만 있는 26년 등록 계기 274 가 완료에서 빠진다(2026-12-17 실측). 최신 판만 쓰려면 False.
+MW_WITH_ALL = True
+MW_KINDS = ('신설', '기설', '교체')
+
+
+def modem_work_evidence(meters):
+    """(표 이름, 계기번호(현) -> [(YYYYMMDD, 작업자, 지사(‘지사’ 뗌), 작업구분)]) — 최신 모뎀작업리스트 한 판만
+    (2026-12-17 영준님 "근거는 모뎀작업리스트로만 하자. 그게 26공사 분량이야. 최신 거 더 오면 그것으로 다시 할 거야").
+    진행 상태 조치완료·확정, 작업구분 신설·기설·교체. 그 판에 작업자 칸이 없으면(11/02 판) modem_work_all 의 같은 계기·같은 날 작업자1 로 이름만 채움."""
+    import sqlite3
+    con = sqlite3.connect(ROOT / 'data/ami.db')
+    t = latest_modem_table(con)
+    out = {}
+    for tt in ([t, 'modem_work_all'] if MW_WITH_ALL and t != 'modem_work_all' else [t]):
+        cols = {c for (c,) in con.execute(f"SELECT name FROM pragma_table_info('{tt}')")}
+        who = '"작업자1"' if '작업자1' in cols else "''"
+        q = (f'SELECT 계기번호_norm, 작업일자, {who}, 지사, 작업구분 FROM "{tt}" WHERE "진행 상태" IN (?,?) AND 작업구분 IN (?,?,?)')
+        for m, d, w, j, k in con.execute(q, MW_STATUS + MW_KINDS):
+            m = norm_meter(m)
+            if m in meters:
+                e = [re.sub(r'\D', '', str(d or ''))[:8], ws(w), re.sub(r'지사$', '', ws(j)), ws(k)]
+                if e not in out.setdefault(m, []):
+                    out[m].append(e)
+    if MW_WITH_ALL and t != 'modem_work_all':
+        t = f'{t}+modem_work_all'
+    if any(not e[1] for es in out.values() for e in es):
+        names = {}
+        for m, d, w in con.execute('SELECT 계기번호_norm, 작업일자, 작업자1 FROM modem_work_all'):
+            names[(norm_meter(m), re.sub(r'\D', '', str(d or ''))[:8])] = ws(w)
+        for m, es in out.items():
+            for e in es:
+                e[1] = e[1] or names.get((m, e[0]), '')
+    con.close()
+    return t, {m: [tuple(e) for e in es] for m, es in out.items()}
+
+
 def here_forms(r):
     return set().union(*[addr_forms(r.get(f)) for f in ('주소', '지번주소', '도로명주소') if r.get(f)])
 
@@ -1155,6 +1202,77 @@ def main():
     print(f'[옮겨 달린 계기] 남김 이유 완료 {dict(why_stay["d"])} · 불가 {dict(why_stay["f"])}')
     (INBOX / 'moved_meters_20261217.json').write_text(json.dumps(
         {**move_log, '남김이유': {k: dict(v) for k, v in why_stay.items()}}, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+
+    # ★2026-12-17 영준님 "근거는 모뎀작업리스트로만 하자" — 1번(미보강(완료)) = 최신 모뎀작업리스트에 있는 계기만. 세 리스트를 다시 나눈다.
+    #   있음 + 지사 같음 → 완료 · 있음 + 지사 다름(옮겨 달린 계기 의심) → 공개 + 목록 · 아침 '옮겨 달린 계기'(전작업표시)는 공개 그대로
+    #   없음 → 불가 근거(기존 규칙: 엑셀 불가 묶음 2 · 최신 설치불가 · 같은 주소 지도 불가, 다른 주소 불가는 공개)면 불가, 아니면 공개.
+    x_of = {id(r): x for x, r in out}
+    for code in ('d', 'f'):
+        x_of.update({id(r): x for x, r in adm_built[code][1]})
+    cur = [('b', r) for r in rows_out] + [('d', r) for r in adm_built['d'][0]] + [('f', r) for r in adm_built['f'][0]]
+    mw_t, mw = modem_work_evidence({norm_meter(r['계기번호']) for _, r in cur})
+    d_keys = [k for c, r in cur if c == 'd' for k in (r.get('이전상태키') or [])]
+    wsd2 = ws_states(d_keys)
+    dest, log = {}, {'완료→공개': [], '완료→불가': [], '공개→완료': [], '불가→완료': [], '지사 다름(공개, 목록)': [],
+                     '옮겨 달린 계기라 공개 그대로': []}
+    who_top = Counter()
+    for c, r in cur:
+        m = norm_meter(r['계기번호'])
+        es = sorted(mw.get(m) or [])
+        jisa = re.sub(r'지사$', '', ws(r.get('지사')))
+        item = {'계기번호': r['계기번호'], '주소': r['주소'], '구': gu_of(r['주소']), '지사': r.get('지사'),
+                'awms': [{'날짜': e[0], '작업자': e[1], '지사': e[2], '작업구분': e[3]} for e in es]}
+        if es:
+            # 같은 지사 중 가장 늦은 작업 — 모뎀작업리스트 지사가 일곱 지사가 아니면('서울본부'·'서울고객센터'·'기타2') 지사 모름 = 같은 것으로
+            seven = {re.sub(r'지사$', '', j) for j in JS.JISA_TO_GU}
+            e = next((x for x in reversed(es) if x[2] == jisa or x[2] not in seven), None)
+            if r.get('전작업표시'):
+                to = c if c != 'd' else 'b'
+                log['옮겨 달린 계기라 공개 그대로'].append(item)
+            elif e is None:
+                to = 'b'
+                log['지사 다름(공개, 목록)'].append(item)
+            else:
+                to = 'd'
+                r['awms작업표시'] = ' '.join(x for x in ('작업자', e[1], f'{e[0][4:6]}/{e[0][6:8]}' if len(e[0]) == 8 else '') if x)
+                r['완료일'], r['완료근거'] = (e[0], f'모뎀작업리스트 {e[3]}') if len(e[0]) == 8 else ('', '')
+                r.pop('11/30 이전 완료', None)
+                if r['완료일'] and r['완료일'] <= '20261130':
+                    r['11/30 이전 완료'] = True
+                who_top[e[1] or '(이름 없음)'] += 1
+        elif c == 'd':
+            fails = [k for k in (r.get('이전상태키') or []) if (wsd2.get(k) or {}).get('state') == 'fail']
+            here = here_forms(r)
+            cmp_ = [place_cmp(addr_forms(k.split('|')[0]), here) for k in fails]
+            if 'same' in cmp_ or (m in b_got and 'diff' not in cmp_):
+                to = 'f'
+                if m in b_got and not r.get('불가사유'):
+                    a_, b_, d_ = b_got[m]
+                    r['불가사유'], r['불가상세'], r['설치불가일'] = a_, b_, d_[:10]
+            else:
+                to = 'b'
+                if 'diff' in cmp_ and 'same' not in cmp_:
+                    r['불가전주소'] = short_addr(fails[cmp_.index('diff')].split('|')[0])
+        else:
+            to = c
+        if to != 'd':          # 완료 칸은 미보강(완료)에만 — 아침에 완료에서 공개로 온 행의 옛 근거도 지움
+            for k in ('완료일', '완료근거', '11/30 이전 완료', 'awms작업표시'):
+                r.pop(k, None)
+        dest[id(r)] = to
+        key = {('d', 'b'): '완료→공개', ('d', 'f'): '완료→불가', ('b', 'd'): '공개→완료', ('f', 'd'): '불가→완료'}.get((c, to))
+        if key:
+            log[key].append(item)
+    allr = [r for _, r in cur]
+    rows_out = [r for r in allr if dest[id(r)] == 'b']
+    out = [(x_of[id(r)], r) for r in rows_out]
+    for code in ('d', 'f'):
+        rr = [r for r in allr if dest[id(r)] == code]
+        adm_built[code] = (rr, [(x_of[id(r)], r) for r in rr], unify_coords(rr))
+    print(f'[1번 = 모뎀작업리스트 {mw_t}] ' + ' · '.join(f'{k} {len(v)}' for k, v in log.items())
+          + f' · 결과 미보강 {len(rows_out):,} · 완료 {len(adm_built["d"][0]):,} · 불가 {len(adm_built["f"][0]):,}')
+    print(f'[1번] 완료 구별 {dict(Counter(gu_of(r["주소"]) for r in adm_built["d"][0]).most_common())} · 작업자 상위 {who_top.most_common(8)}')
+    (INBOX / 'reclass_modemwork_20261217.json').write_text(json.dumps(
+        {'표': mw_t, **log, '작업자': dict(who_top.most_common())}, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
 
     mc_b = unify_coords(rows_out)
     print(f'[미보강] 옮겨 온 행 더한 뒤 rows {len(rows_out):,} · coordinates unified {mc_b}')
