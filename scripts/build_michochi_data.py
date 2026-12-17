@@ -114,8 +114,9 @@ def coord_pool():
     from datasets import DATASETS, archive_paths, dataset_files
     files = []
     for d in DATASETS:
-        # ★미보강('b', 2026-12-15)은 뺀다 — 미조치·25리스트 좌표를 물려받은 리스트라 풀에 넣으면 돌고 돈다
-        if d['code'] not in ('c', 'b'):
+        # ★미보강 계열('b' 2026-12-15 · 'd'·'f' 2026-12-17)은 뺀다 — 미조치·25리스트 좌표를 물려받은 리스트라 풀에 넣으면 돌고 돈다
+        #   (12/17 실측: 미보강(불가)·(완료)가 풀 앞에 서서 미조치 좌표 1,100여 곳을 바꿈, 217 곳은 50m 넘게)
+        if d['code'] not in ('c', 'b', 'd', 'f'):
             files += [ROOT / f for f in dataset_files(d)]
         files += archive_paths(d['code'])
     files += [ROOT / f for f in POOL_FILES]
