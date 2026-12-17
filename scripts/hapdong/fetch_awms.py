@@ -37,6 +37,9 @@ import urllib.request
 import urllib.parse
 import urllib.error
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from masking import held_index, unmask_rows  # noqa: E402  마스킹 패치 방어(2026-12-17)
+
 KST = ZoneInfo("Asia/Seoul")
 BASE = "https://awms.kdn.com/ami/fmp/mtr/fmpMtr1000/selectList"
 TOKEN_PATH = Path.home() / ".awms-tokens" / "fmpmtr.json"
@@ -250,6 +253,19 @@ def main():
             print(f"  [실패] {day}: {e}", file=sys.stderr)
             failed.append(day)
             continue
+
+        # ★마스킹 방어(KDN 공지 2026-12-17 18:30~21:30 패치) — 계기번호·고객번호·주소에 '*' 가 온 행은 이미 받아 둔
+        #   원본(같은 CONS_TGT_SEQNO)으로 메우고, 못 메우면 rows 에서 빼 masked_<날짜>.json 에 따로 둔다(지도에 안 올림).
+        ok, bad, filled = unmask_rows(result["rows"], held_index(OUT_DIR))
+        if filled or bad:
+            print(f"  ★[마스킹] {day} 받아 둔 원본으로 메운 칸 {filled} · 못 메워 뺀 행 {len(bad)}", file=sys.stderr)
+        if bad:
+            (OUT_DIR / f"masked_{day}.json").write_text(json.dumps(
+                {"day": day, "total": len(bad), "rows": bad}, ensure_ascii=False, indent=1))
+            print(f"  ★[마스킹] 못 메운 행 → masked_{day}.json — 해제 API 로 다시 받아야 한다", file=sys.stderr)
+        result["rows"] = ok
+        result["total"] = len(ok)
+        result["maskedDropped"] = len(bad)
 
         # ★0건이면 저장하지 않는다. 세션 만료(403)나 조회 실패도 0건으로 떨어지는데,
         #   그대로 덮으면 멀쩡하던 원본이 빈 파일이 된다(2026-09-02 실제 사고).

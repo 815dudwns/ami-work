@@ -51,6 +51,19 @@ from geocode_cascade import resolve as geo_resolve, _dong_token_index
 
 ROOT = Path(__file__).resolve().parent.parent
 INBOX = ROOT / 'data' / 'inbox_hapdong'
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'hapdong'))
+from masking import held_index, unmask_rows  # noqa: E402  awms 마스킹 패치 방어(2026-12-17)
+MASKED_DROPPED = []
+_MASK_IDX = None
+
+
+def _mask_idx():
+    global _MASK_IDX
+    if _MASK_IDX is None:
+        _MASK_IDX = held_index(INBOX)
+    return _MASK_IDX
+
 OUT = ROOT / 'data' / 'hapdong-data.json'
 ARCHIVE = ROOT / 'data' / 'hapdong-data-archive.json'
 # 완료 아카이브(2026-11-22, scripts/archive_done_sites.py --only h) — 지도에서 완료 개소를 옮긴 파일들.
@@ -986,6 +999,11 @@ def main():
         if _hv:
             print(f'  {p.name}: 고압 {len(_hv)}건 제외')
         rows = [r for r in rows if str(r.get('CNTR_CLAS_CD') or '').strip() not in _HV]
+        # ★마스킹 방어(2026-12-17 awms 패치) — '*' 칸은 다른 날 원본(같은 CONS_TGT_SEQNO)으로 메우고, 못 메우면 올리지 않고 센다.
+        rows, _mk, _mf = unmask_rows(rows, _mask_idx())
+        if _mf or _mk:
+            print(f'  ★[마스킹] {p.name}: 메운 칸 {_mf} · 못 메워 안 올림 {len(_mk)}건 {[r.get("CONS_TGT_SEQNO") for r in _mk][:10]}')
+            MASKED_DROPPED.extend(_mk)
         _watch_query_shape(p.name, rows)
         recs += [to_record(r, day) for r in rows]
 
@@ -1195,6 +1213,9 @@ def main():
     if archived and not STACK_MODE:
         print('  백업으로 뺀 작업일:', dict(collections.Counter(e['작업일'] for e in archived)))
     print(f'저장: {OUT} — 지도 {len(live):,}건 (병합 총 {len(merged):,} · 신규/갱신 {len(recs):,})')
+    if MASKED_DROPPED:
+        (INBOX / 'masked_dropped.json').write_text(json.dumps(MASKED_DROPPED, ensure_ascii=False, indent=1), encoding='utf-8')
+        print(f'★[마스킹] 계기번호·고객번호·주소가 마스킹돼 못 메운 {len(MASKED_DROPPED)}건은 지도에 안 올림 -> data/inbox_hapdong/masked_dropped.json')
     print(f"좌표: exact={stat['exact']} approximate={stat['approximate']} "
           f"fail={stat['fail']} 주소없음={stat['no_addr']} "
           f"· 응답지번이 물어본 지번과 달라 지번주소 비움={stat['지번불일치']}")
