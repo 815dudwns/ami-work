@@ -192,6 +192,128 @@ def query(sid, params, timeout=120):
         raise RuntimeError(f"JSON 아님 (세션 만료 의심): {body[:200]}")
 
 
+# ─── 마스킹 해제(awms 12/17 패치, PM 실측 2026-12-18) ─────────────────────────────────────────
+#   계기·고객: POST /ami/mob/mtr/mobMtr5000/selectInstWhmNos {HDQR_CD, CONS_NO, CONS_TGT_SEQNO, MENU_CD:'FMPMTR1100'}
+#              -> WHM_NO(철거) · CREMO_WHM_NO(신설 = 목록의 WHM_NO10) · CNTR_NO  (FMPMTR1100.js unmaskMeterId 와 같은 요청)
+#   주소:      GET  /ami/mob/mtr/mobMtr1000/getDetail?HDQR_CD=&CONS_NO=&CONS_TGT_SEQNO= -> WRK_PLCE_ADDR_CTT(전체)
+#   ★열람 기록 최소화(영준님 "합동시공 계기가 500개면 500번 클릭해야 해?"): 받아 둔 원본이 있는 행은 절대 부르지 않는다,
+#     빌더가 버릴 행(고압)도 안 부른다, 호출 사이 1초 이상, 하루 상한 UNMASK_DAILY_CAP 행(넘으면 멈추고 '마스킹됨'으로 남김).
+UNMASK_URL_IDS = "https://awms.kdn.com/ami/mob/mtr/mobMtr5000/selectInstWhmNos"
+UNMASK_URL_ADDR = "https://awms.kdn.com/ami/mob/mtr/mobMtr1000/getDetail"
+UNMASK_DAILY_CAP = 300
+UNMASK_GAP_SEC = 1.0
+UNMASK_LOG = OUT_DIR / "unmask_log.json"      # 날짜별 해제 호출 수(계기·주소) — 상한 계산에도 씀
+
+
+def _unmask_log():
+    try:
+        return json.loads(UNMASK_LOG.read_text())
+    except Exception:
+        return {}
+
+
+def _http(sid, url, data=None, referer_app="FMPMTR", timeout=60):
+    hdr = {**HEADERS, "Cookie": f"JSESSIONID={sid}",
+           "Referer": f"https://awms.kdn.com/html/main/index.html?app={referer_app}"}
+    body = None
+    if data is not None:
+        body = json.dumps(data).encode("utf-8")
+        hdr["Content-Type"] = "application/json;charset=UTF-8"
+    req = urllib.request.Request(url, data=body, headers=hdr, method="POST" if data is not None else "GET")
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except (ConnectionResetError, TimeoutError, urllib.error.URLError, json.JSONDecodeError) as e:
+            if attempt == 2:
+                raise
+            print(f"  [해제 재시도 {attempt + 1}] {e}", file=sys.stderr)
+            time.sleep(3 * (attempt + 1))
+
+
+def unmask_ids(sid, row):
+    got = _http(sid, UNMASK_URL_IDS, {"HDQR_CD": str(row.get("HDQR_CD") or "3970"), "CONS_NO": str(row.get("CONS_NO") or ""),
+                                      "CONS_TGT_SEQNO": str(row.get("CONS_TGT_SEQNO") or ""), "MENU_CD": "FMPMTR1100"})
+    if isinstance(got, list):
+        got = got[0] if got else {}
+    return {"WHM_NO": got.get("WHM_NO"), "WHM_NO10": got.get("CREMO_WHM_NO"), "CNTR_NO": got.get("CNTR_NO")}
+
+
+def unmask_addr(sid, row):
+    q = urllib.parse.urlencode({"HDQR_CD": str(row.get("HDQR_CD") or "3970"), "CONS_NO": str(row.get("CONS_NO") or ""),
+                                "CONS_TGT_SEQNO": str(row.get("CONS_TGT_SEQNO") or "")})
+    got = _http(sid, UNMASK_URL_ADDR + "?" + q, referer_app="MOBMTR")
+    if isinstance(got, list):
+        got = got[0] if got else {}
+    return got.get("WRK_PLCE_ADDR_CTT")
+
+
+def unmask_by_api(sid, rows, day, hv=frozenset()):
+    """마스킹돼 받아 둔 원본으로도 못 메운 행 -> 해제 요청으로 채운다(원본 꼴 그대로). -> (채운 행, 그래도 마스킹 행, 호출 수)"""
+    from masking import masked_fields, MASK_FIELDS
+    log = _unmask_log()
+    today = datetime.now(KST).strftime("%Y%m%d")
+    used = log.get(today, {}).get("rows", 0)
+    ok, bad, calls = [], [], {"계기": 0, "주소": 0, "rows": 0, "고압 건너뜀": 0, "상한 넘어 남김": 0}
+    for r in rows:
+        if str(r.get("CNTR_CLAS_CD") or "").strip() in hv:
+            calls["고압 건너뜀"] += 1          # 빌더가 버릴 행 — 부르지 않는다
+            bad.append(r)
+            continue
+        if used >= UNMASK_DAILY_CAP:
+            calls["상한 넘어 남김"] += 1
+            bad.append(r)
+            continue
+        mf = masked_fields(r)
+        try:
+            if {"WHM_NO", "WHM_NO10", "CNTR_NO"} & set(mf):
+                v = unmask_ids(sid, r)
+                calls["계기"] += 1
+                time.sleep(UNMASK_GAP_SEC)
+                for f in ("WHM_NO", "WHM_NO10", "CNTR_NO"):
+                    if f in mf and v.get(f):
+                        r[f] = v[f]
+            if "WRK_PLCE_ADDR_CTT" in mf:
+                a = unmask_addr(sid, r)
+                calls["주소"] += 1
+                time.sleep(UNMASK_GAP_SEC)
+                if a:
+                    r["WRK_PLCE_ADDR_CTT"] = a
+        except Exception as e:
+            print(f"  ★[해제 실패] {r.get('CONS_TGT_SEQNO')}: {e}", file=sys.stderr)
+        used += 1
+        calls["rows"] += 1
+        left = masked_fields(r)
+        if left:
+            r["__maskedFields"] = left
+            bad.append(r)
+        else:
+            r["__unmaskedBy"] = "api"
+            ok.append(r)
+    ent = log.setdefault(today, {"rows": 0, "계기": 0, "주소": 0})
+    for k in ("rows", "계기", "주소"):
+        ent[k] = ent.get(k, 0) + calls[k]
+    UNMASK_LOG.write_text(json.dumps(log, ensure_ascii=False, indent=1))
+    return ok, bad, calls
+
+
+_HV = None
+
+
+def _hv_codes():
+    """빌더와 같은 고압 계약종별(코드표, 못 읽으면 폴백) — 해제 호출 전에 버릴 행을 거른다."""
+    global _HV
+    if _HV is None:
+        try:
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+            from build_hapdong_data import hv_codes
+            _HV = frozenset(hv_codes())
+        except Exception as e:
+            print(f"  [고압 목록 못 읽음 — 거르지 않고 부름] {e}", file=sys.stderr)
+            _HV = frozenset()
+    return _HV
+
+
 def fetch_day(sid, day):
     """day = 'YYYYMMDD'"""
     rows, summary = [], {}
@@ -258,7 +380,12 @@ def main():
         #   원본(같은 CONS_TGT_SEQNO)으로 메우고, 못 메우면 rows 에서 빼 masked_<날짜>.json 에 따로 둔다(지도에 안 올림).
         ok, bad, filled = unmask_rows(result["rows"], held_index(OUT_DIR))
         if filled or bad:
-            print(f"  ★[마스킹] {day} 받아 둔 원본으로 메운 칸 {filled} · 못 메워 뺀 행 {len(bad)}", file=sys.stderr)
+            print(f"  ★[마스킹] {day} 받아 둔 원본으로 메운 칸 {filled} · 원본 없는 새 행 {len(bad)}", file=sys.stderr)
+        if bad:
+            ok2, bad, calls = unmask_by_api(sid, bad, day, _hv_codes())
+            ok += ok2
+            print(f"  ★[해제] {day} 해제 요청으로 채운 행 {len(ok2)} · 호출 계기 {calls['계기']} · 주소 {calls['주소']}"
+                  f" · 고압 건너뜀 {calls['고압 건너뜀']} · 하루 상한 {UNMASK_DAILY_CAP} 넘어 남김 {calls['상한 넘어 남김']}", file=sys.stderr)
         if bad:
             (OUT_DIR / f"masked_{day}.json").write_text(json.dumps(
                 {"day": day, "total": len(bad), "rows": bad}, ensure_ascii=False, indent=1))

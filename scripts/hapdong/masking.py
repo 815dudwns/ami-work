@@ -23,7 +23,12 @@ _ADDR_MASK = re.compile(r'\*{3,}\s*$')    # 주소는 끝이 '***' 일 때만 �
 def is_masked(v, field=''):
     s = str(v if v is not None else '')
     if field == ADDR_FIELD:
-        return bool(_ADDR_MASK.search(s))
+        # 패치 실측(2026-12-18 PM): 주소는 '***' 가 아니라 '서울특별시 구 동' 까지만 오고 지번 이후가 잘린다.
+        #   → 끝 '***' 이거나, 비어 있지 않은데 숫자(지번·번지)가 하나도 없고 3마디 이하면 마스킹으로 본다.
+        t = s.strip()
+        if not t:
+            return False
+        return bool(_ADDR_MASK.search(t)) or (not re.search(r'[0-9]', t) and len(t.split()) <= 3)
     return '*' in s
 
 
