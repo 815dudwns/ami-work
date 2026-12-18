@@ -409,11 +409,20 @@ def michunggu_set() -> set:
 #   빠졌다. 그 계기의 리스트 소속(비고 25 · 25불가 배지)은 그대로여야 하므로 미보강 행의 '원래리스트' 칸으로 다시 찾는다.
 #   ('25미청구 · 미조치' 처럼 ' · ' 로 이어져 있다 — scripts/build_mibogang_data.py LIST_NAME.) mtime 이 바뀌면 다시 읽는다.
 MIBOGANG_GLOB = "mibogang/*.json"
+# ★2026-12-18 관리자 리스트 미보강(완료)·미보강(불가)도 — 옮긴 계기가 거기로 가도 '비고 25'·25불가 배지 그대로(PM 발주).
+#   판정은 '원래리스트' 칸만. '전출처'('25년 미청구 원본' 등)는 넣지 않는다 — 25 빌더가 일부러 뺀 계기
+#   (청구완료·계기불량 대장·LP 성공 등)까지 되살려 awms 비고에 '25' 가 잘못 나간다(실측 12/18: 전출처만인 계기 미청구 97 · 불가 2,169 가 지금 25 집합 밖).
+MIBOGANG_ADMIN_FILES = ("mibogang-done.json", "mibogang-bulga.json")
 _mbg = {"mtime": None, "by": {}}
 
 
+def _mibogang_files() -> list:
+    return sorted(glob.glob(str(ROOT / "data" / MIBOGANG_GLOB))) + \
+        [str(ROOT / "data" / f) for f in MIBOGANG_ADMIN_FILES if (ROOT / "data" / f).exists()]
+
+
 def _mibogang_origin_set(origin: str) -> set:
-    files = sorted(glob.glob(str(ROOT / "data" / MIBOGANG_GLOB)))
+    files = _mibogang_files()
     try:
         mt = tuple((f, os.path.getmtime(f)) for f in files)
     except OSError:
@@ -546,14 +555,44 @@ def meter_list_index():
     return _mli
 
 
+# ★2026-12-18 관리자 전용 리스트 배지 — 미보강(완료)·미보강(불가)는 레지스트리 noLabel 이라 공용 인덱스(헬퍼도 읽음)에 없다.
+#   아미큐는 영준님 전용이라 백엔드가 그 두 파일을 직접 읽어 배지를 더한다(공용 인덱스는 그대로). mtime 이 바뀌면 다시 읽는다.
+ADMIN_LIST_BADGES = (("mibogang-done.json", "미보강완료"), ("mibogang-bulga.json", "미보강불가"))
+_alb = {"mtime": None, "by": {}}
+
+
+def admin_list_badges(n: str) -> list:
+    files = [(ROOT / "data" / f, name) for f, name in ADMIN_LIST_BADGES]
+    try:
+        mt = tuple((str(p), p.stat().st_mtime) for p, _ in files if p.exists())
+    except OSError:
+        mt = None
+    if mt is not None and _alb["mtime"] != mt:
+        by = {}
+        try:
+            for p, name in files:
+                if not p.exists():
+                    continue
+                for x in json.loads(p.read_text(encoding="utf-8")):
+                    k = norm_meter(x.get("계기번호"))
+                    if k and name not in by.setdefault(k, []):
+                        by[k].append(name)
+            _alb["by"], _alb["mtime"] = by, mt
+            print(f"[리스트배지] 관리자 리스트 계기 {len(by):,}개", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"[리스트배지] 관리자 리스트 읽기 실패(표시 생략): {e}", flush=True)
+    return list(_alb["by"].get(n, [])) if n else []
+
+
 def meter_lists(meter_no) -> dict:
     """{"lists": [모든 리스트 이름], "badges": [배지로 보일 이름]}. 인덱스에 없으면 둘 다 빈 목록."""
     n = norm_meter(meter_no)
     m = meter_list_index()
     codes = m["idx"].get(n, "") if n else ""
     nm = lambda c: m["names"].get(c) or LIST_NAMES_DEFAULT.get(c) or c
-    return {"lists": [nm(c) for c in codes],
-            "badges": [nm(c) for c in codes if c not in LIST_BADGE_SKIP]}
+    extra = admin_list_badges(n)
+    return {"lists": [nm(c) for c in codes] + extra,
+            "badges": [nm(c) for c in codes if c not in LIST_BADGE_SKIP] + extra}
 
 
 def is_michunggu(meter_no) -> bool:
@@ -991,7 +1030,7 @@ def _sd_cached(key: str, path):
     return _bdju_cache[key]
 
 
-# ★일반 소스 순서 = 실효(site-data) -> 25 미청구 -> 25 불가 -> 미조치(아래 _michochi_bdju_map). 첫 매칭(값이 나온 행)을 쓴다.
+# ★일반 소스 순서 = [미보강 세 리스트, 2026-12-18 맨 앞] -> 실효(site-data) -> 25 미청구 -> 25 불가 -> 미조치(아래 _michochi_bdju_map). 첫 매칭(값이 나온 행)을 쓴다.
 #   영준님 2026-10-13: "25 미청구나 25불가, 지도에 있는 것들의 변대주를 아미큐에서 받아오기로 했는데
 #   그게 안 되고 있어" — 예전엔 실효만 봐서 미청구·불가 계기는 늘 빈값이었다.
 #   ★값 = 아미맵 상세 상단 변대주 줄의 [복사] 버튼 값과 **똑같이**(영준님 정정 2026-10-13).
@@ -1060,12 +1099,25 @@ def bdju_copy_val(m: dict) -> str:
 #     읽을 파일은 레지스트리(scripts/datasets.py)에서 — 미조치·미조치(lte) 두 리스트의 fileByJisa + archivesGlob.
 #     ★2026-11-12 상태키를 나눠(미조치lte) 상태키 카테고리로 고르면 lte 가 빠진다 — 리스트 이름으로 고른다.
 #     레지스트리를 못 읽으면 아래 고정 목록(나눈 뒤 두 리스트)으로.
-_MICHOCHI_GLOBS_FALLBACK = ("michochi/*.json", "michochi-completed-archive-*.json",
+_MICHOCHI_GLOBS_FALLBACK = ("mibogang/*.json", "mibogang-done.json", "mibogang-bulga.json",
+                            "michochi/*.json", "michochi-completed-archive-*.json",
                             "michochi-lte/*.json", "michochi-lte-completed-archive-*.json")
 
 
 # ★2026-12-15 미보강 — 미조치·25리스트에서 옮긴 계기의 행(변대주 칸 그대로 물려받음)도 읽는다(옮겨도 자동조회 그대로).
-_MICHOCHI_CATEGORIES = ("미조치", "미조치lte", "미보강")
+# ★2026-12-18 미보강(완료)·미보강(불가)도(PM 발주). 미보강 세 리스트는 변대주·변대주번호·DCUID 가 주과장 v1 기준이라
+#   미조치 원장보다 최신 — 이 튜플 순서대로 파일을 읽고 첫 값이 이기므로 미보강 셋을 앞에 둔다.
+#   일반 소스(실효 -> 25미청구 -> 25불가)가 그 앞인 것은 그대로다.
+_MICHOCHI_CATEGORIES = ("미보강", "미보강완료", "미보강불가", "미조치", "미조치lte")
+# DCU 칸에 들어온 LTE 모뎀 번호(숫자 10 · 4764/47S3/G1S3 + 7)는 DCU 가 아니다 — scripts/validate_bdju.py LTE_IN_DCU 와 같은 꼴.
+#   빌더(strip_lte_dcu)가 이미 빼지만 옛 판·다른 리스트 행이 섞여도 변대주로 내보내지 않게 여기서도 막는다.
+_LTE_IN_DCU = re.compile(r"^([0-9]{10}|(4764|47S3|G1S3)[0-9]{7})$")
+
+
+def _strip_lte_dcu(m: dict) -> dict:
+    if _LTE_IN_DCU.match(str(m.get("DCUID") or "").strip().upper()):
+        return {**m, "DCUID": ""}
+    return m
 
 
 def _michochi_globs():
@@ -1079,12 +1131,13 @@ def _michochi_globs():
         _m = _iu.module_from_spec(_spec)
         _spec.loader.exec_module(_m)
         out = []
-        for d in _m.DATASETS:
-            if d.get("category") not in _MICHOCHI_CATEGORIES:
-                continue
-            for k in ("fileByJisa", "archivesGlob"):
-                if d.get(k):
-                    out.append(d[k][len("data/"):] if d[k].startswith("data/") else d[k])
+        for cat in _MICHOCHI_CATEGORIES:                  # 우선순위 = _MICHOCHI_CATEGORIES 순서(레지스트리 순서 아님)
+            for d in _m.DATASETS:
+                if d.get("category") != cat:
+                    continue
+                for k in ("fileByJisa", "file", "archivesGlob"):
+                    if d.get(k):
+                        out.append(d[k][len("data/"):] if d[k].startswith("data/") else d[k])
         return tuple(out) or _MICHOCHI_GLOBS_FALLBACK
     except Exception as e:  # noqa: BLE001
         print(f"[bdju] 레지스트리 못 읽음 — 고정 목록 사용: {e}", flush=True)
@@ -1092,7 +1145,11 @@ def _michochi_globs():
 
 
 _MICHOCHI_GLOBS = _michochi_globs()
-_bdju_mc = {"mtime": None, "map": {}}
+_bdju_mc = {"mtime": None, "map": {}, "mbg": {}}
+
+
+def _is_mibogang_file(f: Path) -> bool:
+    return f.name.startswith("mibogang") or f.parent.name == "mibogang"
 
 
 def _michochi_bdju_map() -> dict:
@@ -1102,24 +1159,47 @@ def _michochi_bdju_map() -> dict:
     except OSError:
         mtime = None
     if _bdju_mc["mtime"] != mtime or (mtime is None and not _bdju_mc["map"]):
-        d = {}
+        d, mbg = {}, {}
         n = 0
         for f in files:
+            is_mbg = _is_mibogang_file(f)
             for m in _load_sd(f):
                 n += 1
                 k = norm_meter(m.get("계기번호"))
-                if k and k not in d:          # 지도 파일이 먼저 — 첫 행이 이긴다
-                    v = bdju_copy_val(m)
+                if not k:
+                    continue
+                v = bdju_copy_val(_strip_lte_dcu(m))
+                if is_mbg and k not in mbg:
+                    # 미보강 세 리스트 = 주과장 v1 기준(최신). 값이 있으면 그 값, 값이 없고 LTE 흔적(LTE장치·LTE모뎀)만 있으면
+                    #   DCU 없는 LTE 개소라 빈값으로 끝낸다(옛 리스트·아카이브의 옛 주소 변대주로 넘어가지 않게).
                     if v:
-                        d[k] = v
+                        mbg[k] = v
+                    elif _js_truthy(m.get("LTE장치")) or _js_truthy(m.get("LTE모뎀")):
+                        mbg[k] = ""
+                if k not in d and v:          # 지도 파일이 먼저 — 첫 행이 이긴다
+                    d[k] = v
         _bdju_mc["map"] = d
+        _bdju_mc["mbg"] = mbg
         _bdju_mc["mtime"] = mtime
-        print(f"[bdju] michochi 재적재: {n}건 중 값 있는 계기 {len(d)} (파일 {len(files)}개)", flush=True)
+        print(f"[bdju] michochi·미보강 재적재: {n}건 중 값 있는 계기 {len(d)} · 미보강 판정 {len(mbg)} "
+              f"(그중 LTE 빈값 {sum(1 for v in mbg.values() if not v)}) (파일 {len(files)}개)", flush=True)
     return _bdju_mc["map"]
+
+
+def _mibogang_bdju(want: str):
+    """미보강 세 리스트의 판정 — 없으면 None, 있으면 값(LTE 개소면 '')."""
+    _michochi_bdju_map()
+    return _bdju_mc.get("mbg", {}).get(want)
 
 
 def _bdju_ilban(mid: str) -> str:
     want = norm_meter(mid)
+    # ★2026-12-18 미보강 세 리스트에 든 계기는 미보강 값이 먼저다(PM 발주 — 미보강이 최신이면 미보강).
+    #   옮겨 달린 계기는 25미청구 완료 아카이브 등에 옛 주소 행(옛 변대주)이 남아 있다(실측 A0550032195: 아카이브 '영동간 35L4'
+    #   ↔ v1 '홍익지 59R1' LTE). 미보강 판정이 없을 때만 아래 원래 순서(실효 -> 25미청구 -> 25불가 -> 미조치).
+    mb = _mibogang_bdju(want)
+    if mb is not None:
+        return mb
     for key, path in _BDJU_ILBAN_SOURCES:
         for m in _sd_cached(key, path):
             if str(m.get("계기번호")) == mid or norm_meter(m.get("계기번호")) == want:
