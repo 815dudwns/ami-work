@@ -6,19 +6,18 @@
 > 앱 통칭 [[app_naming_convention]]. 배포 시 APP_VERSION 갱신 [[jongno_app_version_deploy]]. 종로맵=Naver Maps.
 > **awms API 모를 때 = `research/awms-poc/awms_API_레퍼런스.md`. 통신팀(mob/cst)/계기팀(mob/mtr) 별개 — 항상 구별.**
 
-## 현재 상태 (2026-11-30 마감)
+## 현재 상태 (2026-12-19 마감)
 
-- **배포 상태**: tongsin `121dc1b` = origin/main (차이 0).
-  아미맵 **v20261130.2** · 아미큐 **2.2.28** · 헬퍼 앱 **1.0.82**(배포본) / inject **v107**.
-  세션 시작 시 `git fetch && git log HEAD..origin/main` 부터 — PM 이 main 에 직접 커밋한다.
-- **최근 처리분 (11/27~11/30)**:
-  - 아미맵 v20261127.1: 검색 아카이브·지도에서 내린 리스트 읽기 전용 창에 작업 결과(상태·누가·언제·사유, 계기 줄 '불가 — 메모'/'작업함'). js/map.js `_searchRoKeys`·`showSearchReadOnly`.
-  - 합동 11/27(+199) · 11/30(+84, 지도 2,143): 쌓기 모드, 완료 아카이브 1,327키 건너뜀, 미조치(lte) 직할 각 1계기 빠짐. 동기화 스크립트 `/tmp/relay/hapdong_sync_20261127.sh`·`_20261130.sh`(main 에서 PM 실행).
-  - 아미맵 v20261130.1: 미조치(lte) 마커 위 HPGP 글씨 — 레지스트리 `badgeFrom {field:'DCU통신방식', map:{HPGP:'HPGP'}}`. 화면 실측 캡처는 막혀 미확인(수동 확인 대기).
-  - 헬퍼 inject v107: 설정 '아미고 분기'(무선/0.5) — 아미고 모뎀(끝 92)+아미고 슬레이브일 때만 `window.__helperAmigoBungi`, 그 밖은 0.5.
-    헬퍼 APK **1.0.83 빌드 완료·미배포**(versionCode 84, general+beta, 배포본과 같은 서명, 에뮬레이터에서 저장·주입 확인). 배포(helper-version.json·awms-helper.apk 교체)는 PM. 배포 때 CLAUDE.md 헬퍼 versionName 1.0.83 으로.
-- **합동 매일 빌드 레시피**: 직전 세션 요약·`/tmp/relay/report_hapdong_20261130.md` 참고 — main 대비 data md5 비교 → 새 원본 복사 → build_hapdong_data → build_michochi_data → 게이트(validate_bdju·check_geo_gu·상태키 시험 3종·node --check) → gen_stats_index(줄면 미조치 빠진 수와 같을 때만 --allow-shrink) → publish_enc_data --go/--check → 버전 범프 → 명시 경로 커밋 → md5 가드 동기화 스크립트 → workStatus 겹침 0 확인.
-- **결정 대기**: 통계 고침 A/B · 합동 '완료 아카이브' 라벨에 백업 행 포함(기록 없는 3,409계기) · HPGP 화면 확인 방법.
+- **배포 상태**: 데스크 HEAD `39f5316` (origin/main 대비 뒤처짐 0, 앞선 커밋은 PM push 대기일 수 있음 — 세션 시작 시 `git fetch && git log --oneline HEAD..origin/main` / `origin/main..HEAD`).
+  아미맵 **v20261218.2** · 아미큐 **2.2.29**(백엔드 6ed10f8 재구동은 PM) · 헬퍼 앱 **1.0.82** / inject **v107**.
+- **최근 처리분 (12/16~12/18)** — 상세는 각 커밋 메시지·CLAUDE.md 아미맵 행:
+  - 미보강 세 리스트(b 공개 · d 미보강(완료) · f 미보강(불가)) 빌더 `scripts/build_mibogang_data.py`: v1 덮기·DCU 칸 LTE 번호 빼기·옮겨 달린 계기·완료 근거 = 모뎀작업리스트(최신 표 + modem_work_all) ∪ 지도 완료 기록(DONE_MAP_BASIS). 12월 모뎀작업리스트 오면 `scripts/load_modem_work_20261102.py --src <xlsx> --date YYYYMMDD` 적재 뒤 빌드만.
+  - 장애(j) 관리자 전용(markerColor 'jangaelist'), 합동 마커 = lte 진초록.
+  - 합동 마스킹(awms 12/17 패치): `scripts/hapdong/masking.py` 방어 + `fetch_awms.py unmask_by_api`(새 행만, 하루 상한 2,000·간격 0.3초, 실패 3연속이면 1초). ★실제 해제 호출 시험은 데스크가 하지 않는다(자동 승인 차단) — PM 몫.
+  - 아미큐 백엔드 6ed10f8: 비고 25·25불가를 미보강(완료)·(불가) '원래리스트'로도(전출처는 안 씀), 변대주 조회 미보강 세 리스트 우선(LTE 개소는 빈값), [미보강완료]/[미보강불가] 배지(백엔드가 두 파일 직접 읽음). 63건 값 바뀜 목록 `/tmp/relay/amiq_bdju_diff_20261218.txt`.
+  - 합동 12/18 오후(+58 직할 종로구, 지도 411): 커밋 39f5316, main 동기화 `/tmp/relay/hapdong_sync_20261218b.sh`(PM 실행).
+- **합동 매일 빌드 레시피**: main 대비 inbox_hapdong md5 비교 → 바뀐 원본 복사 → main `data/ami.db` cp(심볼릭 금지, 끝나면 휴지통) → build_hapdong_data(쌓기 돌아온 것 0 · 마스킹 걸림 · 종로 보강 새 종로구 행) → build_michochi_data(게이트) → main 의 search/stats 인덱스 평문 복사 → publish_enc_data --go/--check(인덱스 enc 바뀌면 HEAD 로 되돌림) → test_dataset_visibility → 버전 범프(라벨·?v=·APP_VERSION·app-version.json·CLAUDE.md 행·날짜) → 명시 경로 커밋(수치 금지) → md5 가드 동기화 스크립트(gen_stats_index·enc 는 main 에서 PM).
+- **결정 대기**: 아미큐 변대주 미보강 우선(발주는 '기존 순서'였음 — 옮긴 계기 옛 아카이브 값 때문에 바꿈, 되돌리기 = `_bdju_ilban` mb 세 줄) · 24530159284 변대주 0126Z702(v1 이름 '0' 이지만 DCU 대장 일치) PM 확인.
 
 ## ★미결 (2026-10-02 마감 시점 — 다음 세션이 이어받을 것)
 
