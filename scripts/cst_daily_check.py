@@ -714,9 +714,23 @@ def state_keys(addr, code):
     return ks
 
 
+# 운영기설치 (영준님 2026-12-21 "신수동은 운영기설치라 우리가 기설로 체크한거자나"):
+#   운영(유지보수) 작업자가 이미 모뎀을 달아 둔 개소 — 지도엔 그 계기를 개별불가 '운영기설치' 로 두고,
+#   awms 엔 그 모뎀에 기설(M1030)로 붙여 등록한다. 둘이 같이 있으면 정상(빨강 아님).
+GISUL_MEMO = re.compile(r"운영\s*기\s*설치|운영기설|기설치")
+
+
+def gisul_ok(memo, meter, rows):
+    """지도 개별불가 사유가 운영기설치이고 그 계기가 awms 에 기설(M1030)로 등록돼 있으면 True."""
+    if not GISUL_MEMO.search(str(memo or "")):
+        return False
+    return any(r["INSTR_NUM"] == meter and r.get("WORK_DIV") == "M1030" for r in rows)
+
+
 def map_state_check(day, rows, idx, ws, rep):
     from status_key import encode_key
     todo, bad = defaultdict(list), defaultdict(list)
+    gisul = defaultdict(list)
     for r in [r for r in rows if r.get("WORK_DATE") == day]:
         no = r["INSTR_NUM"]
         xs = [x for x in idx.get(no, []) if x["l"] != "a"]
@@ -731,10 +745,16 @@ def map_state_check(day, rows, idx, ws, rep):
                     found.append((k, v))
                     break
         fail = [k for k, v in found if v.get("state") == "fail" or no in (v.get("failedMeters") or {})]
-        if fail:
+        g = [k for k, v in found if gisul_ok((v.get("failedMeters") or {}).get(no), no, rows)]
+        if g:
+            gisul[g[0]].append(no)
+        elif fail:
             bad[fail[0]].append(no)
         elif not any(v.get("state") == "complete" for _, v in found):
             todo[first].append(no)
+    if gisul:
+        rep.add("green", "map", f"운영기설치 {len(gisul)}곳 — 지도 개별불가 '운영기설치' + awms 기설 "
+                + ", ".join(f"{k.split('|')[0].replace('서울특별시 ', '')} {sorted(set(ms))}" for k, ms in sorted(gisul.items())), "")
     for k, ms in sorted(todo.items()):
         rep.add("yellow", "map", f"{k} 지도 완료 안 함 — 오늘 awms 등록 {sorted(set(ms))}",
                 "지도에 완료(또는 불가) 표시", kind="지도 완료 안 함", key=k, meters=sorted(set(ms)))
@@ -766,6 +786,8 @@ def unable_check(day, sites, rows, unable, idx, ws, rep):
     ok = sorted(m for m in map_fail if m in un_all and m not in aw)
     miss, inst = defaultdict(list), defaultdict(list)
     for m, (k, memo) in sorted(map_fail.items()):
+        if gisul_ok(memo, m, rows):
+            continue                   # 운영기설치 = awms 기설이 맞는 짝(map_state_check 가 초록으로 센다)
         if m in aw:
             # 오늘 설치 등록분은 2b(map_state_check)가 같은 빨강을 낸다 — 다른 날 설치된 것만 여기서
             if not any(r["INSTR_NUM"] == m and r.get("WORK_DATE") == day for r in rows):
