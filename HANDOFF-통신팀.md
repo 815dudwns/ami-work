@@ -6,10 +6,16 @@
 > 앱 통칭 [[app_naming_convention]]. 배포 시 APP_VERSION 갱신 [[jongno_app_version_deploy]]. 종로맵=Naver Maps.
 > **awms API 모를 때 = `research/awms-poc/awms_API_레퍼런스.md`. 통신팀(mob/cst)/계기팀(mob/mtr) 별개 — 항상 구별.**
 
-## 현재 상태 (2026-12-19 마감)
+## 현재 상태 (2026-12-21 마감)
 
-- **배포 상태**: 데스크 HEAD `39f5316` (origin/main 대비 뒤처짐 0, 앞선 커밋은 PM push 대기일 수 있음 — 세션 시작 시 `git fetch && git log --oneline HEAD..origin/main` / `origin/main..HEAD`).
-  아미맵 **v20261218.2** · 아미큐 **2.2.29**(백엔드 6ed10f8 재구동은 PM) · 헬퍼 앱 **1.0.82** / inject **v107**.
+- **Deploy state**: desk pushes 합동 builds itself when the PM order says so (12/21). At session start: `git fetch && git log --oneline HEAD..origin/main` / `origin/main..HEAD`.
+  아미맵 **v20261221.2** · 아미큐 **2.2.29** · 헬퍼 앱 **1.0.84** / inject **v108**.
+  - v20261218.2 (39f5316) was never pushed (PM sync script not run); it went out inside v20261221.2.
+  - v20261221.1 is taken by the unmerged branch `mibogang-reason-20261221` (4233abc, waiting for 영준님's approval). When it is merged it must be rebased and re-bumped.
+- **합동 12/21 (masking)**: awms list returns a masked address as '서울특별시 구 동' only. Dong names with a digit (종로3가·을지로2가·장충동2가·필동3가) slipped past `is_masked` (it looked for "no digit"), so 58 rows came in without a lot number (one status key for 29 meters). Fixed in `scripts/hapdong/masking.py` (`_DONG_NUM`; held fields are filled first so the API is asked only for what is left). Re-fetch then asks for the address only.
+  - New-row check to keep: after a build, group new rows by 주소 and look for addresses without a lot number and for many meters on one key.
+  - The desk ran `fetch_awms.py` from its own worktree (PM order 12/21) and copied raw/masked/unmask_log/last_fetch back to main with md5 guards. Main inbox stays the canonical one.
+  - `gen_stats_index.py` stops on shrink when the 합동 철거 축 removes a 미조치 meter — confirm it is exactly that meter, then `--allow-shrink`.
 - **최근 처리분 (12/16~12/18)** — 상세는 각 커밋 메시지·CLAUDE.md 아미맵 행:
   - 미보강 세 리스트(b 공개 · d 미보강(완료) · f 미보강(불가)) 빌더 `scripts/build_mibogang_data.py`: v1 덮기·DCU 칸 LTE 번호 빼기·옮겨 달린 계기·완료 근거 = 모뎀작업리스트(최신 표 + modem_work_all) ∪ 지도 완료 기록(DONE_MAP_BASIS). 12월 모뎀작업리스트 오면 `scripts/load_modem_work_20261102.py --src <xlsx> --date YYYYMMDD` 적재 뒤 빌드만.
   - 장애(j) 관리자 전용(markerColor 'jangaelist'), 합동 마커 = lte 진초록.
