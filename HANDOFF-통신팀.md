@@ -6,12 +6,13 @@
 > 앱 통칭 [[app_naming_convention]]. 배포 시 APP_VERSION 갱신 [[jongno_app_version_deploy]]. 종로맵=Naver Maps.
 > **awms API 모를 때 = `research/awms-poc/awms_API_레퍼런스.md`. 통신팀(mob/cst)/계기팀(mob/mtr) 별개 — 항상 구별.**
 
-## 현재 상태 (2026-12-21 마감)
+## 현재 상태 (2026-12-22 새벽)
 
 - **Deploy state**: desk pushes 합동 builds itself when the PM order says so (12/21). At session start: `git fetch && git log --oneline HEAD..origin/main` / `origin/main..HEAD`.
-  아미맵 **v20261221.2** · 아미큐 **2.2.29** · 헬퍼 앱 **1.0.84** / inject **v108**.
+  아미맵 **v20261222.1** · 아미큐 **2.2.29** · 헬퍼 앱 **1.0.84** / inject **v113** (inject v109~v113 came from another session, not this desk).
   - v20261218.2 (39f5316) was never pushed (PM sync script not run); it went out inside v20261221.2.
   - v20261221.1 is taken by the unmerged branch `mibogang-reason-20261221` (4233abc, waiting for 영준님's approval). When it is merged it must be rebased and re-bumped.
+- **합동 coordinate hold list (12/22)**: the 종로맵 coordinate swap keeps its 50m gate. A row a person has checked goes into `COORD_SWAP_FORCE` in `scripts/build_hapdong_data.py` (key CONS_TGT_SEQNO) and is swapped on every build; log line `[좌표 지정]`. One row so far (영준님 12/22, 종로3가 row whose awms address had no lot number). The six older held rows stay held — do not add them without a decision.
 - **합동 12/21 (masking)**: awms list returns a masked address as '서울특별시 구 동' only. Dong names with a digit (종로3가·을지로2가·장충동2가·필동3가) slipped past `is_masked` (it looked for "no digit"), so 58 rows came in without a lot number (one status key for 29 meters). Fixed in `scripts/hapdong/masking.py` (`_DONG_NUM`; held fields are filled first so the API is asked only for what is left). Re-fetch then asks for the address only.
   - New-row check to keep: after a build, group new rows by 주소 and look for addresses without a lot number and for many meters on one key.
   - The desk ran `fetch_awms.py` from its own worktree (PM order 12/21) and copied raw/masked/unmask_log/last_fetch back to main with md5 guards. Main inbox stays the canonical one.

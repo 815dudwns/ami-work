@@ -774,6 +774,15 @@ def to_record(r, batch_day):
 #     우리 좌표가 맞았다(역지오코딩 대조: 우리 좌표 -> '명륜3가 산 2-13', 종로맵 좌표 -> '명륜3가 2-13').
 COORD_SWAP_MAX_M = 50
 
+# 기준 거리를 넘어도 종로맵 좌표로 바꾸는 행 — **사람이 보고 정한 것만** 여기 적는다(키 = CONS_TGT_SEQNO).
+#   자동으로는 어느 쪽이 맞는지 못 가르니 기준은 그대로 두고, 확인이 끝난 행만 한 줄씩 넣는다.
+#   여기 있으면 빌드마다 종로맵 좌표로 들어간다(다음 빌드에도 유지). 주소·상태키는 안 바뀐다.
+COORD_SWAP_FORCE = {
+    # 2026-12-22 영준님 승인 — awms 원본 주소가 '종로3가 번지 2층' 으로 번지가 비어 와 우리 좌표는 동 대표점이었다.
+    #   종로맵 대장은 같은 고객번호 + 철거계기 한 행으로 건물 좌표를 갖고 있다.
+    '10700721': '2026-12-22 원본 주소에 번지 없음 — 종로맵 대장 좌표로',
+}
+
 
 def _dist_m(lat1, lng1, lat2, lng2):
     """두 좌표 사이 거리(m). 하버사인."""
@@ -831,7 +840,7 @@ def enrich_jongno(recs):
         return {'대상': 0, '채움': 0}
 
     stat = {'대상': 0, '채움': 0, '원천빈값': 0, '미매칭': 0, '규칙위반': 0, '모호': 0,
-            '좌표교체': 0, '좌표보류': 0, '좌표없음': 0}
+            '좌표교체': 0, '좌표보류': 0, '좌표없음': 0, '좌표지정': 0}
     problems = []
 
     for e in recs:
@@ -882,7 +891,12 @@ def enrich_jongno(recs):
                 stat['좌표교체'] += 1
             else:
                 d = _dist_m(e['lat'], e['lng'], slat, slng)
-                if d <= COORD_SWAP_MAX_M:
+                forced = str(e.get('CONS_TGT_SEQNO') or '') in COORD_SWAP_FORCE
+                if d <= COORD_SWAP_MAX_M or forced:
+                    if d > COORD_SWAP_MAX_M:
+                        stat['좌표지정'] += 1
+                        print(f"  [좌표 지정] CONS_TGT_SEQNO {e.get('CONS_TGT_SEQNO')} — {d:.0f}m 떨어졌지만 "
+                              f"종로맵 좌표로 ({COORD_SWAP_FORCE[str(e.get('CONS_TGT_SEQNO'))]})", flush=True)
                     e['lat'], e['lng'] = slat, slng
                     e['좌표정확도'] = src.get('좌표정확도') or e.get('좌표정확도') or ''
                     stat['좌표교체'] += 1
@@ -1137,6 +1151,7 @@ def main():
           f" (공사번호 383 외 대장일치 {ez.get('대상_383외', 0)})")
     print(f"종로 좌표: 종로맵 값으로 교체 {ez.get('좌표교체', 0)}"
           f" / 멀어서 기존 유지 {ez.get('좌표보류', 0)} (기준 {COORD_SWAP_MAX_M}m)"
+          f" / 지정 목록으로 교체 {ez.get('좌표지정', 0)} (목록 {len(COORD_SWAP_FORCE)}행)"
           f" / 원천에 좌표 없음 {ez.get('좌표없음', 0)}")
 
     # 5) 보존 기간 — 오래된 작업일은 지도 데이터에서 빼고 백업으로 옮긴다.
