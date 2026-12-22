@@ -784,7 +784,7 @@ def unable_check(day, sites, rows, unable, idx, ws, rep):
         for m, memo in failed.items():
             map_fail.setdefault(m, (k, str(memo or "")))
     ok = sorted(m for m in map_fail if m in un_all and m not in aw)
-    miss, inst = defaultdict(list), defaultdict(list)
+    miss, inst, ops = defaultdict(list), defaultdict(list), []
     for m, (k, memo) in sorted(map_fail.items()):
         if gisul_ok(memo, m, rows):
             continue                   # 운영기설치 = awms 기설이 맞는 짝(map_state_check 가 초록으로 센다)
@@ -793,7 +793,12 @@ def unable_check(day, sites, rows, unable, idx, ws, rep):
             if not any(r["INSTR_NUM"] == m and r.get("WORK_DATE") == day for r in rows):
                 inst[k].append(m)
         elif m not in un_all:
+            if GISUL_MEMO.search(memo):
+                ops.append(m)          # 운영기설치는 awms 설치불가를 안 쓴다(영준님 2026-12-22 "운영기설치는 불가앱작성안함")
+                continue
             miss[k].append((m, memo))
+    if ops:
+        rep.add("green", "unable", f"운영기설치 {len(ops)}계기 — awms 불가 작성 안 함(정상) {ops}", "")
     for k, xs in sorted(miss.items()):
         ms = [m for m, _ in xs]
         memo = next((mm for _, mm in xs if mm), "")
