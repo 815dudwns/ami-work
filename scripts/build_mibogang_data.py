@@ -34,6 +34,8 @@ move they are gone from the source lists, so a rerun must not read those lists a
     python3 scripts/build_mibogang_data.py --fetch-ws   # first read the 묶음 1 status keys (READ-ONLY workStatus GET) for 완료일
 
 ★미보강(완료) 근거(2026-12-17): 최신 모뎀작업리스트(+9/18 누적판, MW_WITH_ALL) ∪ 지도 완료 기록(DONE_MAP_BASIS).
+★불가는 미보강(공개)에 없다(2026-12-24, 영구 규칙 — bulga_of · redone_here): 불가 근거가 있으면 불가 친 주소가 지금 주소와
+  달라도 미보강(불가). 전체 재빌드 없이 이 규칙만 적용 = python3 scripts/build_mibogang_data.py --bulga-only (아래 bulga_only).
   12월 모뎀작업리스트가 오면 영준님 판단으로 DONE_MAP_BASIS = False(모뎀작업리스트만) — 표 적재는 scripts/load_modem_work_20261102.py 머리 주석.
 """
 import json
@@ -648,6 +650,57 @@ def here_forms(r):
     return set().union(*[addr_forms(r.get(f)) for f in ('주소', '지번주소', '도로명주소') if r.get(f)])
 
 
+# ★영구 규칙(2026-12-24 영준님 "리스트에서 불가 다 빼라고 했잖아" · 옮겨 단 계기도 "불가한 거잖아") — 불가 근거가 있는 계기는
+#   불가를 친 주소가 지금 주소와 달라도 미보강(공개)에 두지 않고 미보강(불가)로. 12/16·12/17 의 '다른 주소 불가는 공개' 예외는 없앴다.
+#   전 주소는 정보로만 남긴다(불가전주소). 불가보다 나중에 지금 주소에서 완료한 계기만 불가로 안 옮긴다(redone_here).
+def bulga_of(r, b_got, ws_all):
+    """불가 근거 -> {'목록': (사유, 상세, 작업일자)|None, '지도': [(상태키, 기록)], '날짜': 'YYYYMMDD'(가장 늦은 불가)} · 없으면 None.
+    근거 = 최신 설치불가 목록(b_got) 또는 이전상태키 중 state fail. 지금 리스트의 자기 키('주소|미보강')는 근거가 아니다."""
+    from status_key import encode_key
+    lst = b_got.get(norm_meter(r['계기번호']))
+    fails = [(k, ws_all[encode_key(k)]) for k in (r.get('이전상태키') or [])
+             if isinstance(ws_all.get(encode_key(k)), dict) and ws_all[encode_key(k)].get('state') == 'fail']
+    if not lst and not fails:
+        return None
+    days = [kst_day(v.get('updatedAt')) or '' for _, v in fails]
+    if lst:
+        days.append(re.sub(r'\D', '', lst[2])[:8])
+    return {'목록': lst, '지도': fails, '날짜': max(days)}
+
+
+def redone_here(r, day, mw, mapev, ws_all):
+    """불가 날짜(day)보다 나중에 지금 주소에서 완료한 기록 (YYYYMMDD, 누가, 근거) 중 가장 늦은 것 · 없으면 None.
+    mw = modem_work_evidence, mapev = map_done_evidence(다른 주소의 완료는 거기서 이미 빠짐). 자기 키에서 그 계기만 개별불가면 완료 아님."""
+    from status_key import encode_key
+    m = norm_meter(r['계기번호'])
+    for ns in MB_NS:
+        v = ws_all.get(encode_key(f"{r['주소']}|{ns}"))
+        if isinstance(v, dict) and m in (v.get('failedMeters') or {}):
+            return None
+    jisa = re.sub(r'지사$', '', ws(r.get('지사')))
+    # 체크만 있고 완료를 안 친 것('지도 체크')은 완료로 안 본다
+    es = [(e[0], e[1], e[2]) for e in mapev.get(m) or [] if e[2] == '지도 완료'] + [(e[0], e[1], '모뎀작업리스트') for e in mw.get(m) or [] if e[2] == jisa]
+    es = [e for e in es if e[0] and e[0] > day]
+    return max(es) if es else None
+
+
+def mark_bulga(r, ev, tag):
+    """미보강(불가)로 가는 행에 불가 칸 — 목록 근거면 사유·상세·설치불가일·출처, 전 주소에서 친 불가면 불가전주소(정보)."""
+    if ev['목록']:
+        a_, b_, d_ = ev['목록']
+        r['불가사유'], r['불가상세'], r['설치불가일'] = a_, b_, d_[:10]
+        r['미보강출처'] = tag
+    away = [k for k, _ in ev['지도'] if place_cmp(addr_forms(k.split('|')[0]), here_forms(r)) == 'diff']
+    if away and len(away) == len(ev['지도']) and not r.get('불가전주소'):
+        r['불가전주소'] = short_addr(away[0].split('|')[0])
+    for k in ('완료일', '완료근거', '11/30 이전 완료', 'awms작업표시'):
+        r.pop(k, None)
+
+
+def bulga_tag(snap):
+    return f'26년 설치불가({snap[4:6]}/{snap[6:8]})'
+
+
 def short_addr(a):
     """'서울특별시 마포구 상암동 34-0' -> '상암동 34-0'"""
     return re.sub(r'^(서울특별시|서울)\s+\S+구\s+', '', ws(a))
@@ -1123,20 +1176,19 @@ def main():
     # 영구 축(2026-12-16 영준님 "불가 내역 리스트를 받았잖아, 그러면 제외해야지") — 최신 설치불가 스냅숏 계기는 미보강(공개)에서
     #   빼서 미보강(불가)로. 행 정보·전 리스트·이전상태키 그대로, 불가 사유 = 설치불가 사유 / 상세, 출처 = '26년 설치불가(MM/DD)'.
     b_snap, b_got = latest_bulga()
-    b_tag = f'26년 설치불가({b_snap[4:6]}/{b_snap[6:8]})'
+    b_tag = bulga_tag(b_snap)
     cand = [r for r in rows_out if norm_meter(r.get('계기번호')) in b_got]
-    # ★추가 4(영준님 "조은규 건은 이동한 거라며") — 지도에서 불가를 친 곳의 주소가 지금 행 주소와 다르면 계기가 옮겨 간 것:
-    #   미보강(공개)에 남기고 작업자 줄에 전 주소(불가전주소). 같은 주소에서 불가 · 지도 불가 기록 없음 = 옮김.
+    # 지도에서 불가를 친 곳이 지금 주소와 다르면 전 주소(불가전주소)를 정보로 단다.
+    #   ★12/16 엔 이런 계기를 공개에 남겼다 — 2026-12-24 영준님 지시로 예외 없앰(bulga_of 위 주석). 전부 불가로.
     wsd = ws_states([k for r in cand for k in (r.get('이전상태키') or [])])
-    to_f, stay = [], []
+    to_f, away = [], []
     for r in cand:
         fails = [k for k in (r.get('이전상태키') or []) if (wsd.get(k) or {}).get('state') == 'fail']
         here = set().union(*[addr_forms(r.get(f)) for f in ('주소', '지번주소', '도로명주소') if r.get(f)])
         if fails and not any(place_cmp(addr_forms(k.split('|')[0]), here) != 'diff' for k in fails):
             r['불가전주소'] = short_addr(fails[0].split('|')[0])
-            stay.append(r)
-        else:
-            to_f.append(r)
+            away.append(r)
+        to_f.append(r)
     to_f_ids = {id(r) for r in to_f}
     rows_out = [r for r in rows_out if id(r) not in to_f_ids]
     out_f = [(x, r) for x, r in out if id(r) in to_f_ids]
@@ -1147,12 +1199,10 @@ def main():
         r['미보강출처'] = b_tag
         r['설치불가일'] = d_[:10]
     print(f'[미보강] 설치불가 {b_snap} 에 있는 계기 {len(cand)} — 미보강(불가)로 옮김 {len(to_f)} 계기 · '
-          f'{len({r["주소"] for r in to_f})} 주소 · 불가 친 주소가 달라 남김 {len(stay)} · 남은 미보강 {len(rows_out):,}')
+          f'{len({r["주소"] for r in to_f})} 주소 · 그중 전 주소에서 불가 {len(away)} · 남은 미보강 {len(rows_out):,}')
     (INBOX / 'bulga_move_20261216.json').write_text(json.dumps(
         {'옮김': [{'계기번호': r['계기번호'], '주소': r['주소'], '설치불가': ' / '.join(x for x in (r['불가사유'], r['불가상세']) if x),
-                   '설치불가일': r['설치불가일']} for r in to_f],
-         '남김': [{'계기번호': r['계기번호'], '주소': r['주소'], '불가전주소': r['불가전주소'],
-                   '설치불가': ' / '.join(x for x in b_got[norm_meter(r['계기번호'])][:2] if x)} for r in stay]},
+                   '설치불가일': r['설치불가일'], **({'불가전주소': r['불가전주소']} if r.get('불가전주소') else {})} for r in to_f]},
         ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     # 미보강 공개 쓰기는 아래(완료·불가에서 옮겨 오는 행을 더한 뒤)
     MOVED.write_text(json.dumps(moved, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
@@ -1202,11 +1252,12 @@ def main():
                   f'{INBOX.relative_to(ROOT)}/done_and_bulga.json')
         adm_built[code] = (r_out, o, mc)
 
-    # ★2026-12-17 영준님 "이런 거 어제 정리했잖아" — 다른 주소에서 친 기록(완료·불가)은 지금 주소 기준으로 일이 남은 것:
-    #   미보강(완료)·(불가) 에서 미보강(공개)로 옮기고 상세 작업자 줄에 전 주소. 지금 주소에도 근거가 있으면 그대로(진짜 완료·불가).
+    # ★2026-12-17 영준님 "이런 거 어제 정리했잖아" — 다른 주소에서 친 '완료' 는 지금 주소 기준으로 일이 남은 것:
+    #   미보강(완료) 에서 미보강(공개)로 옮기고 상세 작업자 줄에 전 주소. 지금 주소에도 근거가 있으면 그대로(진짜 완료).
+    #   '불가' 는 2026-12-24 부터 안 옮긴다(영준님 "불가한 거잖아") — 전 주소만 불가전주소에 적고 미보강(불가)에 둔다.
     #   합동·한산교체 지도에 있는 계기는 공개 리스트에 겹쳐 올리지 않는다(미보강 공개 규칙과 같음).
     keep_pub = {x['계기번호'] for x in rows if any(l['리스트'] in KEEP_LISTS for l in x['지도리스트'])}
-    move_log = {'완료→공개': [], '불가→공개': []}
+    move_log = {'완료→공개': [], '불가(전 주소)': []}
     why_stay = {'d': Counter(), 'f': Counter()}
     r_d, o_d, mc_d = adm_built['d']
     ev = done_evidence(r_d)
@@ -1236,7 +1287,6 @@ def main():
 
     r_f, o_f, mc_f = adm_built['f']
     wsf = ws_states([k for r in r_f for k in (r.get('이전상태키') or [])])
-    mv = []
     for r in r_f:
         fails = [k for k in (r.get('이전상태키') or []) if (wsf.get(k) or {}).get('state') == 'fail']
         if not fails:
@@ -1248,17 +1298,10 @@ def main():
         if 'diff' not in cmp_:
             why_stay['f']['지번·도로명 대조 불가'] += 1; continue
         fails = [k for k, c in zip(fails, cmp_) if c == 'diff']
-        if r['계기번호'] in keep_pub:
-            why_stay['f']['합동·한산교체 지도에 있음'] += 1; continue
         r['불가전주소'] = short_addr(fails[0].split('|')[0])
-        mv.append(r)
         v = wsf.get(fails[0]) or {}
-        move_log['불가→공개'].append({'계기번호': r['계기번호'], '주소': r['주소'], '구': gu_of(r['주소']), '전주소': fails[0].split('|')[0],
+        move_log['불가(전 주소)'].append({'계기번호': r['계기번호'], '주소': r['주소'], '구': gu_of(r['주소']), '전주소': fails[0].split('|')[0],
                                    '누가': ws(v.get('updatedByName')), '날짜': kst_day(v.get('updatedAt'))})
-    ids = {id(r) for r in mv}
-    rows_out += mv
-    out += [(x, r) for x, r in o_f if id(r) in ids]
-    adm_built['f'] = ([r for r in r_f if id(r) not in ids], [(x, r) for x, r in o_f if id(r) not in ids], mc_f)
     for k, v in move_log.items():
         print(f'[옮겨 달린 계기] {k} {len(v)} · 구 {dict(Counter(x["구"] for x in v).most_common())}')
     print(f'[옮겨 달린 계기] 남김 이유 완료 {dict(why_stay["d"])} · 불가 {dict(why_stay["f"])}')
@@ -1267,18 +1310,22 @@ def main():
 
     # ★2026-12-17 영준님 "근거는 모뎀작업리스트로만 하자" — 1번(미보강(완료)) = 최신 모뎀작업리스트에 있는 계기만. 세 리스트를 다시 나눈다.
     #   있음 + 지사 같음 → 완료 · 있음 + 지사 다름(옮겨 달린 계기 의심) → 공개 + 목록 · 아침 '옮겨 달린 계기'(전작업표시)는 공개 그대로
-    #   없음 → 불가 근거(기존 규칙: 엑셀 불가 묶음 2 · 최신 설치불가 · 같은 주소 지도 불가, 다른 주소 불가는 공개)면 불가, 아니면 공개.
+    #   없음 → 불가 근거(기존 규칙: 엑셀 불가 묶음 2 · 최신 설치불가 · 지도 불가)면 불가, 아니면 공개.
+    #   마지막에 공개로 가는 행을 한 번 더 본다 — 불가 근거가 있으면 주소와 상관없이 불가(2026-12-24, bulga_of).
     x_of = {id(r): x for x, r in out}
     for code in ('d', 'f'):
         x_of.update({id(r): x for x, r in adm_built[code][1]})
     cur = [('b', r) for r in rows_out] + [('d', r) for r in adm_built['d'][0]] + [('f', r) for r in adm_built['f'][0]]
     mw_t, mw = modem_work_evidence({norm_meter(r['계기번호']) for _, r in cur})
-    mapev = map_done_evidence([r for _, r in cur], pull_ws_all()) if DONE_MAP_BASIS else {}
+    ws_all = pull_ws_all()
+    mapev_all = map_done_evidence([r for _, r in cur], ws_all)     # 불가보다 나중 완료 판정에는 늘 쓴다
+    mapev = mapev_all if DONE_MAP_BASIS else {}
     n_map_only = Counter()
     d_keys = [k for c, r in cur if c == 'd' for k in (r.get('이전상태키') or [])]
     wsd2 = ws_states(d_keys)
     dest, log = {}, {'완료→공개': [], '완료→불가': [], '공개→완료': [], '불가→완료': [], '지사 다름(공개, 목록)': [],
-                     '옮겨 달린 계기라 공개 그대로': []}
+                     '옮겨 달린 계기라 공개 그대로': [],
+                     '공개→불가(불가 근거)': [], '불가 뒤에 지금 주소 완료(공개 그대로)': []}
     who_top = Counter()
 
     def _d_bulga(r, m):
@@ -1329,20 +1376,17 @@ def main():
             who_top[e[1] or '(이름 없음)'] += 1
             n_map_only[(c, e[2])] += 1
         elif c == 'd':
-            fails = [k for k in (r.get('이전상태키') or []) if (wsd2.get(k) or {}).get('state') == 'fail']
-            here = here_forms(r)
-            cmp_ = [place_cmp(addr_forms(k.split('|')[0]), here) for k in fails]
-            if 'same' in cmp_ or (m in b_got and 'diff' not in cmp_):
-                to = 'f'
-                if m in b_got and not r.get('불가사유'):
-                    a_, b_, d_ = b_got[m]
-                    r['불가사유'], r['불가상세'], r['설치불가일'] = a_, b_, d_[:10]
-            else:
-                to = 'b'
-                if 'diff' in cmp_ and 'same' not in cmp_:
-                    r['불가전주소'] = short_addr(fails[cmp_.index('diff')].split('|')[0])
+            to = 'b'          # 불가 근거가 있으면 바로 아래에서 불가로
         else:
             to = c
+        if to == 'b':
+            bev = bulga_of(r, b_got, ws_all)
+            if bev and redone_here(r, bev['날짜'], mw, mapev_all, ws_all):
+                log['불가 뒤에 지금 주소 완료(공개 그대로)'].append(item)
+            elif bev:
+                to = 'f'
+                mark_bulga(r, bev, b_tag)
+                log['공개→불가(불가 근거)'].append(item)
         if to != 'd':          # 완료 칸은 미보강(완료)에만 — 아침에 완료에서 공개로 온 행의 옛 근거도 지움
             for k in ('완료일', '완료근거', '11/30 이전 완료', 'awms작업표시'):
                 r.pop(k, None)
@@ -1385,7 +1429,68 @@ def main():
           f'{NOADDR_OUT.relative_to(ROOT)}')
 
 
+def bulga_only(go, only=None):
+    """전체 재빌드 없이 '불가는 공개에 없다' 규칙만 지금 파일에 적용(2026-12-24). 다른 행·칸은 한 글자도 안 바꾼다.
+    only = 계기번호 집합이면 그 계기만 옮기고, 규칙에 걸리지만 목록 밖인 계기는 알리기만 한다. 기본은 드라이런, go 면 씀."""
+    import jisa_split as JS
+    files = {f: json.loads(f.read_text(encoding='utf-8')) for f in sorted((ROOT / 'data/mibogang').glob('*.json'))}
+    f_path = ROOT / ADMIN_LISTS['f']['out']
+    r_f = json.loads(f_path.read_text(encoding='utf-8'))
+    f_ids = {norm_meter(r['계기번호']) for r in r_f}
+    site = {r['주소']: (r['lat'], r['lng']) for r in r_f}
+    snap, b_got = latest_bulga()
+    ws_all = pull_ws_all()
+    pub = [r for rows in files.values() for r in rows]
+    _, mw = modem_work_evidence({norm_meter(r['계기번호']) for r in pub})
+    mapev = map_done_evidence(pub, ws_all)
+    log = {'옮김': [], '불가 뒤에 지금 주소 완료(그대로)': [], '규칙에 걸리지만 지정 목록 밖(그대로)': []}
+    moved = []
+    for f, rows in files.items():
+        keep = []
+        for r in rows:
+            ev = bulga_of(r, b_got, ws_all)
+            if not ev:
+                keep.append(r); continue
+            m = norm_meter(r['계기번호'])
+            redo = redone_here(r, ev['날짜'], mw, mapev, ws_all)
+            item = {'계기번호': r['계기번호'], '주소': r['주소'], '지사': r['지사'], '설치불가 목록': bool(ev['목록']),
+                    '사유': ' / '.join(x for x in (ev['목록'] or ('', ''))[:2] if x),
+                    '지도 불가': [[k, kst_day(v.get('updatedAt')), ws(v.get('updatedByName')), ws(v.get('reason'))] for k, v in ev['지도']],
+                    '전 주소만': bool(ev['지도']) and all(place_cmp(addr_forms(k.split('|')[0]), here_forms(r)) == 'diff' for k, _ in ev['지도']),
+                    '불가 날짜': ev['날짜'], '나중 완료': redo}
+            if only is not None and m not in only:
+                log['규칙에 걸리지만 지정 목록 밖(그대로)'].append(item); keep.append(r); continue
+            if redo:
+                log['불가 뒤에 지금 주소 완료(그대로)'].append(item); keep.append(r); continue
+            if m in f_ids:
+                sys.exit(f'★{m} 이미 미보강(불가)에 있음 — 멈춤')
+            mark_bulga(r, ev, bulga_tag(snap))
+            if r['주소'] in site:                       # 불가 쪽에 같은 주소가 있으면 그 좌표로(한 주소 한 마커)
+                r['lat'], r['lng'] = site[r['주소']]
+            moved.append(r); log['옮김'].append(item)
+        files[f] = keep
+    r_f += moved
+    print(f'[불가만 적용] 설치불가 {snap} · ' + ' · '.join(f'{k} {len(v)}' for k, v in log.items())
+          + f' · 미보강 {len(pub):,} -> {len(pub) - len(moved):,} · 미보강(불가) {len(r_f):,}')
+    bad = JS.key_diff(r_f, {'all': r_f}, ADMIN_LISTS['f']['category'])
+    if bad:
+        sys.exit(f'★status key gate failed {bad[:5]}')
+    if go:
+        for f, rows in files.items():
+            f.write_text(dump(rows), encoding='utf-8')
+        f_path.write_text(dump(r_f), encoding='utf-8')
+        (INBOX / 'bulga_only.json').write_text(json.dumps(log, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+        print('written -> data/mibogang/*.json · data/mibogang-bulga.json · bulga_only.json')
+    return log
+
+
 if __name__ == '__main__':
+    if '--bulga-only' in sys.argv:      # [--only <계기번호 줄 파일>] [--go]
+        o_ = None
+        if '--only' in sys.argv:
+            o_ = {norm_meter(x) for x in Path(sys.argv[sys.argv.index('--only') + 1]).read_text(encoding='utf-8').split()}
+        lg = bulga_only('--go' in sys.argv, o_)
+        sys.exit(0)
     if '--fetch-ws' in sys.argv:
         fetch_ws(load_classified()[0])
     main()
