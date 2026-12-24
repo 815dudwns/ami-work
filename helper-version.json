@@ -1,5 +1,5 @@
 {
-  "versionName": "1.0.86",
+  "versionName": "1.0.88",
   "apkUrl": "https://raw.githubusercontent.com/815dudwns/ami-work/main/awms-helper.apk",
-  "notes": "자재 현황 > 자재 등록 [스캔] 이 바코드와 QR 을 둘 다 읽습니다 — 사진·확인 화면 없이 읽는 즉시 목록에 들어갑니다. awms 미조회·창고·기사용 모뎀도 등록되고, 조회가 안 되는 줄은 [강제] 로 넣을 수 있습니다."
+  "notes": "안드로이드 13 이하 폰에서 [AWMS 열기]를 눌러도 awms 가 안 열리던 문제를 고쳤습니다(KDN awms 보안 인증서 교체 대응). 한글 입력이 한 칸씩 밀리던 문제도 고쳤습니다."
 }
