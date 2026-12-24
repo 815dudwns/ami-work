@@ -237,7 +237,8 @@ def _http(sid, url, data=None, referer_app="FMPMTR", timeout=60):
 
 def unmask_ids(sid, row):
     got = _http(sid, UNMASK_URL_IDS, {"HDQR_CD": str(row.get("HDQR_CD") or "3970"), "CONS_NO": str(row.get("CONS_NO") or ""),
-                                      "CONS_TGT_SEQNO": str(row.get("CONS_TGT_SEQNO") or ""), "MENU_CD": "FMPMTR1100"})
+                                      "CONS_TGT_SEQNO": str(row.get("CONS_TGT_SEQNO") or ""), "MENU_CD": "FMPMTR1100",
+                                      "PID": "CREMO_WHM_NO"})   # 2026-12-24 awms 가 PID(푸는 칸) 필수로 바꿈 — 없으면 500. 응답은 세 칸 다 온다
     if isinstance(got, list):
         got = got[0] if got else {}
     return {"WHM_NO": got.get("WHM_NO"), "WHM_NO10": got.get("CREMO_WHM_NO"), "CNTR_NO": got.get("CNTR_NO")}

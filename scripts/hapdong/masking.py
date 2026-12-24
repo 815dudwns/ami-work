@@ -19,6 +19,7 @@ KEY = 'CONS_TGT_SEQNO'
 ADDR_FIELD = 'WRK_PLCE_ADDR_CTT'
 _ADDR_MASK = re.compile(r'\*{3,}\s*$')    # 주소는 끝이 '***' 일 때만 — 원래 주소 상세에 '*9층'·'(**)' 같은 글자가 있다(패치 전 원천 12건)
 _DONG_NUM = re.compile(r'(?<=[가-힣])\d+(?=가(?:\s|$))')   # 동 이름 안의 숫자(종로3가·을지로2가·장충동2가) — 지번이 아니다
+_ROAD_NUM = re.compile(r'[가-힣]\S*(?:로|길)\s*$')   # 도로명 이름 안의 숫자(동일로192길·상계로10길) — 건물번호가 아니다. 끝 마디가 도로명일 때만
 
 
 def is_masked(v, field=''):
@@ -33,7 +34,8 @@ def is_masked(v, field=''):
         #     지번 없는 주소 그대로 지도에 올라갈 뻔했다(직할 58행 — 한 상태키에 29계기). 동 이름 숫자는 빼고 본다.
         if _ADDR_MASK.search(t):
             return True
-        return not re.search(r'[0-9]', _DONG_NUM.sub('', t)) and len(t.split()) <= 3
+        #   ★2026-12-24: 도로명 주소도 같은 구멍 — '서울특별시 노원구 동일로192길' 은 길 이름 숫자 때문에 빠져나갔다(건물번호 없음).
+        return not re.search(r'[0-9]', _ROAD_NUM.sub('', _DONG_NUM.sub('', t))) and len(t.split()) <= 3
     return '*' in s
 
 
