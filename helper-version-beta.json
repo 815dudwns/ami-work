@@ -1,0 +1,5 @@
+{
+  "versionName": "1.0.89-beta",
+  "apkUrl": "https://raw.githubusercontent.com/815dudwns/ami-work/main/awms-helper-beta.apk",
+  "notes": "베타판 자동 업데이트가 베타판끼리 이어지도록 바뀌었습니다(인증번호 자동 입력 유지)."
+}

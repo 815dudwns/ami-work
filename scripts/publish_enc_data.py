@@ -34,6 +34,11 @@ Key: ~/.ami-secrets/map_data_key.b64 (outside git, 32 random bytes base64). Neve
 
 --push-key --go is a live Firebase write (PM runs it at deploy, step 2 of the run order).
 Run on main after gen_stats_index.py. Commit enc/ together with the data commit.
+
+Daily order (main): list builds -> gen_stats_index.py -> gen_meter_bdju_index.py --go -> publish_enc_data.py --go
+  -> commit enc/. data/meter-bdju-index.json (meter -> 변대주, read by helper inject v127~) must be rebuilt
+  before this script: a stale one fills an old 변대주 on workers' phones. This script warns when it is older
+  than the newest list file.
 """
 import base64
 import gzip
@@ -104,6 +109,20 @@ def decrypt(key, blob):
     return gzip.decompress(AESGCM(key).decrypt(blob[8:20], blob[20:], None))
 
 
+def warn_stale_bdju(files):
+    """meter-bdju-index.json older than a list file it was built from -> loud warning (not fatal)."""
+    idx = ROOT / EXTRA_OPTIONAL[0]
+    if not idx.exists():
+        print(f'★{EXTRA_OPTIONAL[0]} is missing — helper 변대주 auto-fill gets no table. '
+              'Run: python3 scripts/gen_meter_bdju_index.py --go')
+        return
+    newer = [f for f in files if f not in EXTRA and f not in EXTRA_OPTIONAL and (ROOT / f).exists()
+             and (ROOT / f).stat().st_mtime > idx.stat().st_mtime + 1]
+    if newer:
+        print(f'★{EXTRA_OPTIONAL[0]} is older than {len(newer)} list file(s) (e.g. {newer[0]}) — '
+              'run python3 scripts/gen_meter_bdju_index.py --go first, then this script again')
+
+
 def main():
     a = sys.argv[1:]
     go = '--go' in a
@@ -172,6 +191,7 @@ def main():
     missing = [f for f in files if not (ROOT / f).exists()]
     if missing:
         sys.exit(f'★missing data files {missing} — regenerate first (no partial publish)')
+    warn_stale_bdju(files)
 
     if '--check' in a:
         key = load_key()
