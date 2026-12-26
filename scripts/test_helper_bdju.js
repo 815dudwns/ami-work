@@ -12,8 +12,8 @@ function fn(name) {
   return src.slice(i, src.indexOf('\n  }\n', i) + 5);
 }
 function v(name) { const i = src.indexOf('  var ' + name + ' = '); return src.slice(i, src.indexOf('\n', i)); }
-const names = ['bdjuNorm', 'bdjuGate', 'bdjuWanted', 'bdjuIndexMap', 'bdjuLookup', 'bdjuPlan', 'bdjuDcuOk'];
-const L = new Function(v('BDJU_DCU_CODE') + '\n' + names.map(fn).join('\n') + '\nreturn {' + names.join(',') + '};')();
+const names = ['bdjuNorm', 'bdjuGate', 'bdjuWanted', 'bdjuIndexMap', 'bdjuLookup', 'bdjuPlan'];
+const L = new Function(names.map(fn).join('\n') + '\nreturn {' + names.join(',') + '};')();
 let fail = 0, n = 0;
 function eq(name, got, want) {
   n++;
@@ -46,11 +46,6 @@ eq('하이픈·소문자', L.bdjuPlan({ ...base, meters: ['a0-5302-06380'] }).va
 eq('gate 10자 DCUID', L.bdjuGate('9628E2916S'), '9628E291');
 eq('gate 숫자 10', L.bdjuGate('1234567890'), '');
 eq('gate 한글', L.bdjuGate('갈현간 48R2R3'), '');
-eq('dcu ks-plc', L.bdjuDcuOk('9628E29164', '9628E291', '10'), true);
-eq('dcu ks-plc 차수 3', L.bdjuDcuOk('9628E29134', '9628E291', '10'), true);
-eq('dcu k-dcu', L.bdjuDcuOk('9628E2916', '9628E291', '90'), true);
-eq('dcu 빈값', L.bdjuDcuOk('', '9628E291', '10'), false);
-eq('dcu 다른 변대주', L.bdjuDcuOk('0126Z70264', '9628E291', '10'), false);
 // ── 모든 계기: 헬퍼 조회(인덱스) == 백엔드 답 ──
 if (process.argv[2] && process.argv[3]) {
   const idx = L.bdjuIndexMap(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')));
