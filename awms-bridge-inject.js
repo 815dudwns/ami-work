@@ -1868,6 +1868,120 @@ function parseValue(text) {
     } catch (e) {}
   }
 
+  // ── [변대주 자동] 테스터 전용 — 아미큐 변대주 자동조회와 같은 조건·같은 값 (영준님 2026-12-26) ──
+  //   언제: 작업구분 신설(M1010)·교체(M1020) + 모뎀(마스터) 통신 suffix 10 KS-PLC / 20 HPGP / 90 K-DCU. 기설·LTE류는 안 넣음.
+  //         (아미큐 CollectScreen.kt DoneStep isPlc · 백엔드 app.py _saveact_plan bdju_used 와 같은 조건)
+  //   값:   data/meter-bdju-index.json(= 백엔드 _bdju_ilban 답을 계기마다 미리 뽑은 것, scripts/gen_meter_bdju_index.py —
+  //         규칙을 여기 다시 쓰지 않는다). 암호문(enc/)만 공개, 지도 로그인(v106 작업 검사와 같은 토큰)으로 푼다.
+  //   순서: 마스터 계기 -> 슬레이브 계기, 첫 값(/api/bdju 와 같음). 슬레이브 행은 그 묶음(대표계기)에 이미 든 값이 먼저.
+  //   칸이 비었을 때만. 손으로 넣은 값·넣었다 지운 칸은 안 건드림. 리스트에 없으면 비워 두고 안내만(추정 없음).
+  //   칸 = DATA_NUM. DCU_ID 는 awms 화면 자체 DATA_NUM watch 가 만든다 — 헬퍼는 DCU_ID 를 직접 쓰지 않고 나온 값만 확인한다.
+  var BDJU_DCU_CODE = { '10': '4', '20': '', '90': '' };   // app.py _DCU_COMM_CODE 중 변대주를 쓰는 셋
+  function bdjuNorm(v) {                                   // app.py norm_meter
+    var t = String(v == null ? '' : v).trim().replace(/[ \-]/g, '').toUpperCase();
+    if (!t) return '';
+    if (/^[0-9]+$/.test(t)) while (t.length < 11) t = '0' + t;
+    return t;
+  }
+  function bdjuGate(v) {                                   // app.py gate_bdju + _BDJU_RE — 8자리 전산화번호가 아니면 ''
+    var t = String(v || '').replace(/\s+/g, '').toUpperCase();
+    if (t.length === 10 && /[A-Z]/.test(t)) t = t.slice(0, 8);
+    return /^[0-9A-Z]{8}$/.test(t) ? t : '';
+  }
+  function bdjuWanted(workDiv, suffix) {
+    return (workDiv === 'M1010' || workDiv === 'M1020') && (suffix === '10' || suffix === '20' || suffix === '90');
+  }
+  function bdjuIndexMap(j) {                               // {"b": {"변대주": "계기 계기 ..."}} -> {계기: 변대주}
+    var m = {}, b = (j && j.b) || {};
+    for (var v in b) { var ks = String(b[v]).split(' '); for (var i = 0; i < ks.length; i++) if (ks[i]) m[ks[i]] = v; }
+    return m;
+  }
+  function bdjuLookup(map, meters) {                       // app.py api_bdju — 10자 미만은 건너뜀, 첫 값
+    for (var i = 0; i < meters.length; i++) {
+      var mid = String(meters[i] == null ? '' : meters[i]).trim();
+      if (mid.length < 10) continue;
+      var v = map[bdjuNorm(mid)];
+      if (v) return v;
+    }
+    return '';
+  }
+  // inp = {workDiv, suffix, dataNum, meters[마스터, 슬레이브…], groupVal, cleared, map} -> {act: 'skip'|'set'|'none', val, why}
+  function bdjuPlan(inp) {
+    if (!bdjuWanted(inp.workDiv, inp.suffix)) return { act: 'skip', val: '', why: 'cond' };
+    if (String(inp.dataNum || '').trim()) return { act: 'skip', val: '', why: 'filled' };
+    if (inp.cleared) return { act: 'skip', val: '', why: 'cleared' };
+    var g = bdjuGate(inp.groupVal);
+    if (g) return { act: 'set', val: g, why: 'group' };
+    if (!inp.map) return { act: 'skip', val: '', why: 'noindex' };
+    var raw = bdjuLookup(inp.map, inp.meters || []), v = bdjuGate(raw);
+    if (v) return { act: 'set', val: v, why: 'list' };
+    return { act: 'none', val: '', why: raw ? 'shape' : 'notfound' };
+  }
+  // DCU_ID = DATA_NUM + (작업조 차수, 없으면 6) + 통신방식 코드 (app.py dcu_full, awms 화면 식). 차수 한 글자는 아무 값이나 인정.
+  function bdjuDcuOk(dcu, val, suffix) {
+    var code = BDJU_DCU_CODE[suffix];
+    dcu = String(dcu || '');
+    return code != null && dcu.length === val.length + 1 + code.length && dcu.indexOf(val) === 0 && dcu.slice(val.length + 1) === code;
+  }
+  window.__helperBdjuGroup = window.__helperBdjuGroup || {};     // 대표계기 -> 그 묶음 변대주(이 화면에서 본 값)
+  window.__helperBdjuAuto = window.__helperBdjuAuto || (typeof WeakMap === 'function' ? new WeakMap() : null);
+  window.__helperBdjuNoted = window.__helperBdjuNoted || (typeof WeakMap === 'function' ? new WeakMap() : null);
+  var __bdjuMap = null, __bdjuLoadP = null, __bdjuErr = '', __bdjuErrNoted = false, __bdjuTimer = null;
+  function bdjuLoad() {
+    if (__bdjuMap) return Promise.resolve(__bdjuMap);
+    if (__bdjuLoadP) return __bdjuLoadP;
+    __bdjuLoadP = wcIdToken().then(function () {
+      return fetch('https://815dudwns.github.io/ami-work/enc/data/meter-bdju-index.json', { cache: 'no-cache' });
+    }).then(function (r) { if (!r.ok) throw new Error('변대주 표 HTTP ' + r.status); return r.arrayBuffer(); })
+      .then(function (ab) { return wcDecodeText(new Uint8Array(ab)); })
+      .then(function (t) { __bdjuMap = bdjuIndexMap(JSON.parse(t)); __bdjuErr = ''; rec({ stage: 'bdju-idx', n: Object.keys(__bdjuMap).length }); return __bdjuMap; });
+    __bdjuLoadP.catch(function (e) {
+      __bdjuLoadP = null;
+      __bdjuErr = (e && e.needLogin) ? '변대주 자동 — 지도 로그인 필요(자재 현황 > 작업 검사)' : '변대주 표를 못 받음';
+      rec({ stage: 'bdju-idx-fail', msg: String(e && e.message || e) });
+    });
+    return __bdjuLoadP;
+  }
+  function applyBdju(vm) {
+    try {
+      if (!__isTester()) return;
+      var row = vm && vm.mainList && vm.mainList.currentRow;
+      if (!row || String(row.WORK_STEP || '') === '29') return;          // 보낸 행은 안 건드림
+      var modem = String(row.MODEM_DIV || ''), isMaster = modem === '10';
+      if (!isMaster && modem !== '20') return;
+      var own = bdjuNorm(row.INSTR_NUM), mb = isMaster ? own : bdjuNorm(row.MB_METER_ID);
+      var suffix = String(row.INST_S || '').slice(-2);                   // 슬레이브 통신방식 = 슬레이브 계기유형 + 마스터 suffix
+      var G = window.__helperBdjuGroup, cur = bdjuGate(row.DATA_NUM);
+      if (cur && mb && (isMaster || !G[mb])) G[mb] = cur;                // 이 묶음에 이미 든 값(손입력 포함) 기억 — 마스터 값이 이김
+      var auto = window.__helperBdjuAuto, noted = window.__helperBdjuNoted;
+      var plan = bdjuPlan({ workDiv: String(row.WORK_DIV || ''), suffix: suffix, dataNum: row.DATA_NUM,
+        meters: isMaster ? [own] : [mb, own], groupVal: isMaster ? '' : G[mb],
+        cleared: !!(auto && auto.get(row)), map: __bdjuMap });
+      if (plan.act === 'skip' && plan.why === 'noindex') {
+        bdjuLoad().then(function () { applyBdju(vm); }, function () {
+          if (__bdjuErr && !__bdjuErrNoted) { __bdjuErrNoted = true; try { _helperToast(__bdjuErr); } catch (e1) {} }
+        });
+        return;
+      }
+      if (plan.act === 'none') {
+        if (noted && !noted.get(row)) { noted.set(row, 1); try { _helperToast(plan.why === 'shape' ? '변대주 형식 확인 필요 — 직접 입력' : '변대주 없음 — 우리 리스트에 없는 계기'); } catch (e2) {} rec({ stage: 'bdju-none', why: plan.why, meter: own }); }
+        return;
+      }
+      if (plan.act !== 'set') return;
+      if (typeof vm.$set === 'function') vm.$set(row, 'DATA_NUM', plan.val); else row.DATA_NUM = plan.val;
+      if (auto) auto.set(row, plan.val);
+      if (mb && (isMaster || !G[mb])) G[mb] = plan.val;
+      setTimeout(function () {                                           // awms 화면이 DCU_ID 를 만들었는지 확인만
+        try {
+          var ok = bdjuDcuOk(row.DCU_ID, plan.val, suffix);
+          rec({ stage: 'bdju-auto', meter: own, val: plan.val, why: plan.why, suf: suffix, dcu: String(row.DCU_ID || ''), ok: ok });
+          if (!ok && String(row.DATA_NUM || '') === plan.val) { try { _helperToast('변대주 ' + plan.val + ' 넣음 — DCU_ID 확인 필요'); } catch (e3) {} }
+        } catch (e4) {}
+      }, 600);
+    } catch (e) {}
+  }
+  function applyBdjuSoon(vm) { clearTimeout(__bdjuTimer); __bdjuTimer = setTimeout(function () { applyBdju(vm); }, 500); }
+
   // 헬퍼 모드: 저장 버튼 클릭 시 currentRow 지사/동행값을 localStorage에 기록.
   // vm.saveAct 래핑 대신 버튼 이벤트 사용 — 저장 메서드명이 팀별로 다름(통신팀=saveAct, 계기팀=saveRow 등, v35 주석 참고).
   // preventDefault 없이 캡처만 — 저장 동작은 그대로.
@@ -2045,6 +2159,10 @@ function parseValue(text) {
       });
       vm.$watch('mainList.currentRow.INST_M', function () { setTimeout(function () { applyCommBungi(vm); }, 300); });
       vm.$watch('mainList.currentRow.MODEM_DIV', function () { setTimeout(function () { applyCommBungi(vm); applyMbToMeter(vm); applySlaveNew(vm); }, 150); });
+      // [변대주 자동] 테스터 전용 — 조건이 갖춰지는 칸들이 바뀔 때마다 다시 봄(안에서 게이트·빈칸 검사)
+      ['mainList.currentRow', 'mainList.currentRow.INSTR_NUM', 'mainList.currentRow.MB_METER_ID', 'mainList.currentRow.INST_S',
+       'mainList.currentRow.WORK_DIV', 'mainList.currentRow.MODEM_DIV'].forEach(function (pth) { vm.$watch(pth, function () { applyBdjuSoon(vm); }); });
+      applyBdjuSoon(vm);
       vm.$watch('mainList.currentRow.MB_METER_ID', function () { applyMbToMeter(vm); });   // [v64] 대표계기 입력 → 계기번호 자동
       vm.$watch('mainList.currentRow.INSTR_NUM', function () { applyMbToMeter(vm); });     // [v121] 계기번호 입력 → 대표계기 자동(빈칸만)
       vm.$watch('mainList.currentRow.WORK_DIV', function () { setTimeout(function () { applySlaveNew(vm); }, 150); });   // [v121] 슬레이브 신설

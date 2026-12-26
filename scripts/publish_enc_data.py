@@ -53,6 +53,9 @@ KEY_FILE = Path(os.environ.get('AMI_DATA_KEY_FILE') or Path.home() / '.ami-secre
 ENC_DIR = Path(os.environ.get('AMI_ENC_DIR') or ROOT / 'enc')
 MAGIC = b'AMIENC1\n'
 EXTRA = ['data/stats-site-index.json', 'data/search-index.json', 'data/work-status.json']
+# meter -> 변대주 for the helper (scripts/gen_meter_bdju_index.py). Ciphertext only — never add it to PUBLIC_PLAIN.
+#   Optional: skipped while the plain file does not exist yet.
+EXTRA_OPTIONAL = ['data/meter-bdju-index.json']
 PUBLIC_PLAIN = ['data/meter-list-index.json', 'data/meter-jisa-index.json', 'data/site-data.version.json',
                 'data/notices.json', 'data/notices-gwangmyeong.json']
 DB_URL = 'https://ami-work-1c49a-default-rtdb.asia-southeast1.firebasedatabase.app'
@@ -71,6 +74,9 @@ def files_to_encrypt():
                 out.append(f)
     for f in EXTRA:
         if f not in out:
+            out.append(f)
+    for f in EXTRA_OPTIONAL:
+        if f not in out and (ROOT / f).exists():
             out.append(f)
     return [f for f in out if f not in PUBLIC_PLAIN]
 
