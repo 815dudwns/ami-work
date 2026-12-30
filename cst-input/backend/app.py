@@ -766,6 +766,12 @@ app.add_middleware(CORSMiddleware,
                    allow_headers=["Content-Type", "X-Amiq-Token", "Accept", "Cache-Control"])
 print(f"[auth] 토큰 인증 {'강제' if _auth_enforced() else '해제됨(비상 스위치)'}", flush=True)
 
+# 헬퍼 [자료 보내기] 받는 곳(2026-12-30) — /hr/* 만. 공유 토큰 대신 지도 로그인 ID 토큰으로 본인 확인
+#   (helper_records.py 머리말). CORS 는 /hr/* 에만 awms 페이지 출처를 허용하고 /api/* 는 그대로다.
+import helper_records as _hr  # noqa: E402
+app.include_router(_hr.router)
+app.add_middleware(_hr.HrCors)
+
 
 # ── 헬스체크: 지금 돌고 있는 코드가 디스크와 같은가 (부작용 없는 읽기 전용) ──
 # stale=true 면 app.py를 고친 뒤 재구동을 안 한 것이다. `cst-input/restart.sh` 로 재구동해야 반영된다.

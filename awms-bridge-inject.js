@@ -6,7 +6,7 @@
 
 (function () {
   'use strict';
-  var VER = 'v128'; // v128: 기록 주소를 ami-work DB 로(종로 DB 종료 준비, 영준님 2026-12-30) — 그 밖의 동작 변화 없음 · v127: 변대주 자동 입력(전 작업자, 영준님 2026-12-26) — 설비등록에서 작업구분 신설·교체 + 통신방식 KS-PLC·HPGP·K-DCU 이고 변대주 칸이 비었으면 우리 리스트의 변대주를 넣음(아미큐 자동조회와 같은 조건·같은 값, 마스터 계기 -> 슬레이브 계기), 손으로 넣은 값·지운 칸은 안 건드림, 리스트에 없으면 비워 두고 안내, 뒤에 숫자를 붙이는 규칙 없음(변대주 8자리만). 표는 암호문이라 지도 로그인이 필요 — 없으면 하루 한 번 안내 + [지도 로그인](아이디 = awms 아이디), 로그인 없이는 전과 똑같이 동작. (v126 은 건너뜀 — 분기 수정용으로 잡아 둠.) v125: 진단 기록만(동작 변화 없음) — 일부 작업자 폰에서 헬퍼 [AWMS 열기] 무반응(영준님 2026-12-24 현장, 크롬은 됨): awms 페이지가 열릴 때 0·3·8초에 diag-open(폰 기종·안드로이드·크롬 버전·주소·준비 상태·화면 크기·본문 글자 수·로그인 칸·홈 오버레이·툴바·앱 버전), 페이지 오류 js-err(최대 5건). 원인 확인 뒤 뺀다. v124: 자재 등록 — awms 조회·보유자 때문에 막힌 줄에 [강제], [스캔] 은 앱 1.0.86~ 새 엔진(바코드+QR, 사진·확인 없이 값만). v123: 자재 등록(별도 관리) — awms 조회 실패면 최대 3번 다시 조회 + [다시], 거절된 줄 재스캔 허용, awms 에 있어도 내 자재만 막고 창고·다른 사람·기사용은 받음(자재 담당 공지 2026-12-22 이관 PLC AE). v122: 테스터 전용 — '외장형 연결장치' 칸 밑에 [SLAVE추가]·[완료] 추가(맨 아래 원래 버튼을 대신 누름, 원래 버튼이 안 보이면 같이 숨김). v121: 대표계기 옵션 양방향 — 계기번호(마스터) 11자리 들어오고 대표계기 비었으면 대표계기에도(옵션 켜짐·마스터·빈칸만) · 테스터 전용 슬레이브 신설 — 슬레이브 행이 교체·기설이면 작업구분 신설(M1010), 교체였으면 구분상세 비움, 전송(29) 행 제외 (영준님 2026-12-22). v120: 5번 사진 자동 OCR 이 같은 사진을 여러 번 읽던 것(주입본마다 따로 셈, 실측 5번) — 읽은 사진 목록·감시 타이머를 window 에 하나만. 실기기 10:29 첫 성공(79190109045, 1번 요청). v119: 5번 사진 자동 OCR 원인 수정 — 통신팀 화면은 사진을 [저장] 전까지 서버에 안 올리고 album.imgBlobByColumnName.ATCH_FILE_ID_5 에 파일로만 둔다(Ego 로 화면 코드 실측). 그 파일이 들어온 순간 그대로 KDN OCR, [5번 사진으로 읽기]도 그 파일 먼저. v118 진단 로그 걷어냄. v118: 5번 사진 OCR 진단 로그(테스터 전용) — 지금 행의 사진 관련 칸 이름·값 유무가 바뀔 때 ocr5-diag, 파일 고를 때 ocr5-pick. v117: 5번 사진 자동 OCR 감지 다시(v114 도 실기기 0건) — 0.7초마다 지금 행 5번 사진 ID 가 이 화면에서 처음 보는 것이고 (저장 안 된 행 | 30초 안에 파일 고름)이면 읽음, 판정 로그 ocr5-seen · 테스터 판정 로그 tester-gate. v116: 모뎀맥 배지 내꺼 -> 내자재, 남꺼 -> 남것(영준님 2026-12-22). v115: 칸 안 배지 3글자 이하(영준님 2026-12-22) — 오류·없음·시공됨·남꺼·내꺼, 리스트는 첫 하나만 짧은 이름(합동·한산·미보강·25미·25불·미조치·lte·선조·실효·장애·고압·SKT). v114: 5번 사진 자동 OCR 감지를 '5번 칸에서 파일이 골라진 순간'으로(v110 행 객체 감지는 실기기에서 0건 — 사진 올린 뒤 행 객체가 바뀜), 30초 안에 새 사진 ID 가 생기면 한 번 · 계기번호·모뎀맥 칸 안내를 칸 밑 줄 대신 칸 안 오른쪽 작은 배지로(아래 칸이 안 밀림), 문구 줄임(형식 오류·지도 없음·자재 없음·시공됨·남 자재), 지사 안내 한 줄 '지사 X (지금 Y)' + [X로] (영준님 2026-12-22). v113: 헬퍼 1.0.85 첫 화면 '맥 스캐너' 설정 — awms 면 새 스캐너·[스캔] 끄고 awms 원래 스캐너(window.__helperMacScanner), 3번 칸 [스캔] 때 앱에 칸 이름(armScanChooserSlot, 1.0.85~)을 넘겨 [사진 사용 (3번 작업전 사진)]. 옛 앱은 그대로. v112: 5번 사진 OCR 판정에 계기번호 법칙(^[0-9A-Z]{2}[0-9]{9}$)도 — 뒤집힌 사진의 엉터리 11자('67789806M97') 차단, 못 읽음 안내에서 KDN 'error' 글자 뺌. 2026-12-21 이상 입력 10종 실측: 모뎀맥·작업전·집합·흰/검은 빈 사진·90도·200px·번호 없는 위쪽 = error, 흐림 = 정답, 180도 = 엉터리 11자. v111: 5번 사진 OCR 응답이 JSON 을 문자열로 두 번 감싸 오는 것(fetch 경로) 풀기 — 2026-12-21 Ego 브라우저 실측 샘플 12장 12/12 일치(첫 요청, 약 1초). v110: 테스터 전용 5번 사진 자동 OCR — 그 행 5번 사진이 새로 올라간 순간 버튼 없이 KDN OCR(최대 2번), 계기번호 비었으면 넣음·같으면 '일치'·다르면 덮지 않고 [사진 값으로 바꾸기]/[그대로]·못 읽으면 '못 읽음', 저장된 행을 열 때 기존 사진은 안 읽음, 같은 사진 ID 는 한 번만. v109: 테스터 전용 5번 사진 OCR — 계기번호(INSTR_NUM) 칸 [OCR] 을 누를 때 그 행에 5번 사진(계기 사진)이 있으면 [5번 사진으로 읽기]/[카메라로(원래)], 5번 사진을 awms OCR 팝업과 같은 요청(axios POST /ami/mob/emr/api-proxy-warebiz, image_data PNG)으로 보내 kdata 를 awms parseMeterId 규칙(11자리+타입코드)으로 판정, 못 읽으면 가운데 60% 로 한 번 더(최대 2번), 결과 창 [넣기]=계기번호 칸(칸 값과 같으면 '같음'만), 5번 사진 없거나 다른 칸이면 원래 OCR 그대로 · 테스터 전용 3번(작업전) 칸 사진첨부 [스캔 (교체 — 이전맥)](마스터 행만): 스캔 사진은 3번 칸에, 작업구분 교체(M1020), 기존 모뎀맥 EXT_FCTY_ID 에 읽은 맥(LTE 012+8), 칸에 다른 값·새 모뎀맥과 같으면 물어봄, 구분상세(REMV_MEMO)는 안내만. v108: 맥 스캐너(헬퍼 앱 1.0.84~ — 아미큐 2.2.29 와 같은 zxing 엔진, 가운데 네모만 해석·Code 93) — 맥 칸 [BARCODE] 를 새 스캐너로(새 모뎀맥 칸은 [사진 사용]이면 4번 칸(모뎀맥 사진) 사진첨부를 열어 [앨범선택] -> 앱이 스캔 사진을 넣음, 사람 손 없는 파일 선택이 막히면 '[앨범선택]을 누르면 들어갑니다' 안내), 4번 칸 사진첨부 창 [사진촬영]·[앨범선택] 밑에 [스캔](스캔 사진이 그 칸에, 맥 칸이 비었으면 값도 — 다르면 물어봄), [맥 오류] 상자 [다시 스캔]도 새 스캐너, 옛 앱(AndroidScanner.hasMacScanner 없음)은 전부 지금 그대로(awms 원래 바코드 스캐너). v107: 헬퍼 설정 '아미고 분기'(무선/0.5) — 아미고 모뎀(마스터 끝 92) + 아미고 슬레이브(HW4050) 일 때만 그 값(window.__helperAmigoBungi, 앱 1.0.83~), 설정 없음·옛 앱 = 무선 그대로, 그 밖은 0.5 강제 그대로, 전 작업자. v106: 아미맵 보안 전환 뒤 작업 검사(beta 빌드 전용) 복구 — search-index 는 enc/ 암호문을, workStatus 는 로그인 토큰으로 읽음. 작업 검사 화면에서 지도 계정(아이디 = awms 아이디)으로 한 번 로그인(Firebase Authentication REST), 비밀번호는 저장 안 하고 갱신 토큰만 localStorage amiMapAuth, 갱신 거절되면 다시 물음, 열쇠 mapSecret/dataKey 로 AES-GCM 풀고 gzip 해제(지도 secure-data.js 와 같은 형식). 조회 실패 밑에 이유 한 줄. v105: 작업 검사 지도 상태키 표에 새 리스트 한산교체('주소|한산교체' -> 코드 e) — 맥 NS_LIST(레지스트리)와 같게. v104: 작업 검사 속도(beta 빌드 전용 그대로) — getDetail 은 슬레이브만(분기), 보낸 행(WORK_STEP 29) 상세를 IndexedDB 에 계정마다 따로 캐시(분기·사진 ID 3~6 만, 25/28 은 매번 받음, 계정 바뀌면 그 계정 것으로), IndexedDB 가 안 되면 캐시 없이 동작, 폰은 사진을 안 받음, 지도 없음 = 노랑 표시만(맥과 같은 판정). v103: 작업 검사에 지도 대조(영준님 2026-11-16 '리스트 = 지도', '완료인지 불가인지가 중요') — 그날 내가 지도에 완료 친 개소 ↔ awms(누락 빨강·지도 없음·개별불가 메모 1자리 차이/번호 없음·지도 계기 없음, 맥 map_check 와 같은 규칙), 그날 등록한 지도 계기 주소가 완료도 불가도 아님 = '지도 완료 안 함' · 불가/개별불가인데 등록 = '지도 불가'(노랑), workStatus 는 그날 바뀐 기록 + 그날 등록 주소 상태키만 읽음, 화면 문구 '리스트' -> '지도', 누락 후보 없앰, beta 빌드 전용 그대로. v102: beta 빌드 전용(__otpNative) — 자재 현황 화면 [작업 검사]: 그날 내 awms 등록을 맥 작업검사(cst_daily_check)와 같은 규칙으로 판정(빨강 할 일·노랑·초록, 사진 판독·지도 완료 없음, 뒷자리 2자리 중복·같은 주소 리스트 계기로 번호 1자리 차이·누락 후보, 모뎀 사용·일별 작업 현황), awms 읽기만. v101: 헬퍼 첫 화면 [자재 현황](앱 1.0.82~) — 앱이 남긴 표시가 있으면 로그인 뒤 자재 현황을 바로 엶. v100: 자재 현황 전 작업자 공개(로그인 아이디만 있으면 — 기록은 각자 helperStock/<USER_ID>). v99: 로그인 진단 — POST /login 응답(상태·success·이동 주소·오류 코드, 값·계정은 안 실음)과 OTP 자동 입력 시각을 Firebase 로그에 남김(간헐 '로그인 화면으로 되돌아감' 원인 확인용) · 네이티브에 OTP 가 없는 빌드(__otpNative=false)면 OTP 요청 표시 없음. v98: 사진 크게 보기(전 작업자 · 헬퍼만) — awms 사진 칸이 새 창(window.open·<a target=_blank>)으로 여는 사진을 같은 화면 위에 띄움, 닫기·이전/다음(지금 행 1 작업전·2 모뎀맥·3 계기·4 집합)·두 손가락 확대·두 번 톡 2배·옆으로 밀기, 저장 흐름 무관 · v96 리스트 지사 안내('리스트 지사 X — 지금 Y' + [X 로 바꾸기]) 전 작업자 공개(__featOn, 자재 현황은 테스터 그대로) · 맥 형식 검사(macFormatError) 사유와 [맥 오류] 상자 제안 줄('한 글자 차이 — X 여부 라벨 재확인 필요')을 명사형으로 — 설비등록 [맥 오류] 상자(전 작업자)와 자재 현황 화면이 같은 문구(허용 외 문자·LTE MAC 자릿수·자릿수 부족/초과·미사용 앞자리·847207 7번째 자리). v97: 테스터 전용 자재 현황 화면(코드명 자재관리, 화면 문구 업무체 — 재고·사용 완료·별도 관리 자재·자재 등록) — 헬퍼 홈 [자재 현황] 버튼. 내 모뎀(출고 20·인계 40, 본인 인계·6/22 이전 출고·소유 N·교체로 뗀 옛 모뎀 뺌) - 시공 목록 맥 = 보유/사용, 종류는 my_stock.kind() 와 같은 규칙(E 추정 없음, 전부 AE), 종류별 보유 awms·따로장부·합계·오늘 사용 표, 자재 추가 = [스캔] 한 번에 한 개(카메라 저절로 닫힘) 대기 목록에 쌓고 들어올 때 검사(형식·종류·내 출고/인계·awms 자재 []·따로장부·목록 중복, 거절 줄은 이유 표시·저장 안 함), [저장] 한 번 PATCH 로 Firebase helperStock/<USER_ID>/offbook/<MAC> 에 기록(awms 에 들어오면 'awms 에 들어옴' 표시, 한 번만 셈). awms 는 읽기만(selectList·selectBarcdQr·getMainList). v96: 계기번호(마스터) 입력 순간 그 계기가 든 지도 리스트 행의 지사와 지금 행 지사(DEPT2)가 다르면 안내 + [X 로 바꾸기] 버튼(누르면 v88 과 같이 currentRow.DEPT2 만 바꿈). 저장된 행(REG_DATE)·슬레이브(MODEM_DIV 20)는 안 띄움. 지사 표 = data/meter-jisa-index.json(라벨 인덱스와 같은 행, DEPT2 묶음). 테스터 전용(__isTester). v95: 설치불가/철거관리(MOBCST2000) — 처음 열 때 모뎀 선택, 목록 지사·임의추가 새 행 지사를 헬퍼 설정 지사로(awms 작업자 세팅 서대문은평 대신, 저장 body DEPT2·vKdnDept 같이 따라감). 대상리스트 행·슬레이브·저장된 행은 그대로. 게이트 __featOn. v94: OTP 요청 마킹 — Enter 키 로그인(keydown) + POST /login 요청(XHR) 시에도 표시(버튼 click 만 보던 구멍, 카톡 OTP 캡쳐 스킵 원인). v93: 계기 리스트 라벨에 선조치 + 새 리스트 이름은 인덱스(__names)에서 읽음(코드 수정 없이 따라옴). v92: 계기 리스트 라벨을 캐시에 고정하지 않고 매번 최신 확인(합동 업로드 후 안 따라오던 문제). v91: AC5E8C 모뎀 통신방식 자동 = k-dcu(90). v90: 12자리 PLC 맥도 내 자재 조회. v89: v86~v88 검사 전 작업자 공개(__featOn). v88: 새 행 지사·동행 헬퍼 설정값 강제 · 25미청구 비고 25. v87: 테스터 전용 입력 검사 — 계기번호(11자리 형식·지도 리스트 소속)·모뎀맥 내 자재 여부 라벨 + 지사 설정값 우선(헬퍼 설정 > 마지막 저장값). v86: 테스터(영준님 계정) 전용 기능 게이트 __isTester + 키보드에 가린 아래쪽 칸(비고 등) 끌어올리기. v85: 맥 오류 검사 — 글자(0-9·A-F)·자릿수(hex12/012+8)·앞6자리 5개(847207은 7번째 0BCDE)를 어기면 [맥 오류] 박스. 손입력 중엔 조용(자릿수 차야 판정), 스캔은 즉시 판정. 자동 재스캔 없음(v82 무한루프 재발 방지). v84: BARCODE intercept 제거 → awms 원래 바코드 스캐너 그대로(우리 구글스캐너 바코드 오독 다발로 원복). QRCODE만 우리 스캐너 유지. v83: BARCODE 1D전용 scanBarcode 원복(잘못된 방향 — 여전히 우리 스캐너). v82: 바코드/큐알 둘다 구글스캐너(scan) 통일 — 1D전용·12자리검증/재시도 폐기(무한루프 유발). v81: BARCODE 1D전용 scanBarcode(폐기). v80: 847207 통신방식 정밀화 — 7번째0 속 8472070E3·E4·D9는 ks-plc(10)로 분기(나머지 0/E=k-dcu, B/C/D=ks-plc). v79: 헬퍼 ⌂(홈) 버튼 = awms 안떠나고 홈 오버레이(돌아가기=재로딩0). AndroidNav 게이트(헬퍼전용). v78: OTP 마킹 if(f) 밖으로 — 인증번호 재발송(password칸 없는)화면서 마킹 누락→캡쳐스킵 버그 수정. v77: OTP 겹침방지 __markOtpReq(OTP발송버튼 클릭→자기앱 로컬플래그). v76: __otpReceived 직접경로(헬퍼내장) + 로그인버튼 btn-login 수정
+  var VER = 'v129'; // v129: 홈 창 [자료 보내기] — 지정 작업자(지금 273584)에게만 보임, 다른 작업자는 변화 없음. 본인 awms 등록 기록(올해 행 글자 + 대상 계기 상세·사진 3~6)을 읽어 PM 맥으로 보냄, awms 는 GET 만, [보내기] 를 눌러야 나감, 본인 확인 = 지도 로그인(영준님 2026-12-30) · v128: 기록 주소를 ami-work DB 로(종로 DB 종료 준비, 영준님 2026-12-30) — 그 밖의 동작 변화 없음 · v127: 변대주 자동 입력(전 작업자, 영준님 2026-12-26) — 설비등록에서 작업구분 신설·교체 + 통신방식 KS-PLC·HPGP·K-DCU 이고 변대주 칸이 비었으면 우리 리스트의 변대주를 넣음(아미큐 자동조회와 같은 조건·같은 값, 마스터 계기 -> 슬레이브 계기), 손으로 넣은 값·지운 칸은 안 건드림, 리스트에 없으면 비워 두고 안내, 뒤에 숫자를 붙이는 규칙 없음(변대주 8자리만). 표는 암호문이라 지도 로그인이 필요 — 없으면 하루 한 번 안내 + [지도 로그인](아이디 = awms 아이디), 로그인 없이는 전과 똑같이 동작. (v126 은 건너뜀 — 분기 수정용으로 잡아 둠.) v125: 진단 기록만(동작 변화 없음) — 일부 작업자 폰에서 헬퍼 [AWMS 열기] 무반응(영준님 2026-12-24 현장, 크롬은 됨): awms 페이지가 열릴 때 0·3·8초에 diag-open(폰 기종·안드로이드·크롬 버전·주소·준비 상태·화면 크기·본문 글자 수·로그인 칸·홈 오버레이·툴바·앱 버전), 페이지 오류 js-err(최대 5건). 원인 확인 뒤 뺀다. v124: 자재 등록 — awms 조회·보유자 때문에 막힌 줄에 [강제], [스캔] 은 앱 1.0.86~ 새 엔진(바코드+QR, 사진·확인 없이 값만). v123: 자재 등록(별도 관리) — awms 조회 실패면 최대 3번 다시 조회 + [다시], 거절된 줄 재스캔 허용, awms 에 있어도 내 자재만 막고 창고·다른 사람·기사용은 받음(자재 담당 공지 2026-12-22 이관 PLC AE). v122: 테스터 전용 — '외장형 연결장치' 칸 밑에 [SLAVE추가]·[완료] 추가(맨 아래 원래 버튼을 대신 누름, 원래 버튼이 안 보이면 같이 숨김). v121: 대표계기 옵션 양방향 — 계기번호(마스터) 11자리 들어오고 대표계기 비었으면 대표계기에도(옵션 켜짐·마스터·빈칸만) · 테스터 전용 슬레이브 신설 — 슬레이브 행이 교체·기설이면 작업구분 신설(M1010), 교체였으면 구분상세 비움, 전송(29) 행 제외 (영준님 2026-12-22). v120: 5번 사진 자동 OCR 이 같은 사진을 여러 번 읽던 것(주입본마다 따로 셈, 실측 5번) — 읽은 사진 목록·감시 타이머를 window 에 하나만. 실기기 10:29 첫 성공(79190109045, 1번 요청). v119: 5번 사진 자동 OCR 원인 수정 — 통신팀 화면은 사진을 [저장] 전까지 서버에 안 올리고 album.imgBlobByColumnName.ATCH_FILE_ID_5 에 파일로만 둔다(Ego 로 화면 코드 실측). 그 파일이 들어온 순간 그대로 KDN OCR, [5번 사진으로 읽기]도 그 파일 먼저. v118 진단 로그 걷어냄. v118: 5번 사진 OCR 진단 로그(테스터 전용) — 지금 행의 사진 관련 칸 이름·값 유무가 바뀔 때 ocr5-diag, 파일 고를 때 ocr5-pick. v117: 5번 사진 자동 OCR 감지 다시(v114 도 실기기 0건) — 0.7초마다 지금 행 5번 사진 ID 가 이 화면에서 처음 보는 것이고 (저장 안 된 행 | 30초 안에 파일 고름)이면 읽음, 판정 로그 ocr5-seen · 테스터 판정 로그 tester-gate. v116: 모뎀맥 배지 내꺼 -> 내자재, 남꺼 -> 남것(영준님 2026-12-22). v115: 칸 안 배지 3글자 이하(영준님 2026-12-22) — 오류·없음·시공됨·남꺼·내꺼, 리스트는 첫 하나만 짧은 이름(합동·한산·미보강·25미·25불·미조치·lte·선조·실효·장애·고압·SKT). v114: 5번 사진 자동 OCR 감지를 '5번 칸에서 파일이 골라진 순간'으로(v110 행 객체 감지는 실기기에서 0건 — 사진 올린 뒤 행 객체가 바뀜), 30초 안에 새 사진 ID 가 생기면 한 번 · 계기번호·모뎀맥 칸 안내를 칸 밑 줄 대신 칸 안 오른쪽 작은 배지로(아래 칸이 안 밀림), 문구 줄임(형식 오류·지도 없음·자재 없음·시공됨·남 자재), 지사 안내 한 줄 '지사 X (지금 Y)' + [X로] (영준님 2026-12-22). v113: 헬퍼 1.0.85 첫 화면 '맥 스캐너' 설정 — awms 면 새 스캐너·[스캔] 끄고 awms 원래 스캐너(window.__helperMacScanner), 3번 칸 [스캔] 때 앱에 칸 이름(armScanChooserSlot, 1.0.85~)을 넘겨 [사진 사용 (3번 작업전 사진)]. 옛 앱은 그대로. v112: 5번 사진 OCR 판정에 계기번호 법칙(^[0-9A-Z]{2}[0-9]{9}$)도 — 뒤집힌 사진의 엉터리 11자('67789806M97') 차단, 못 읽음 안내에서 KDN 'error' 글자 뺌. 2026-12-21 이상 입력 10종 실측: 모뎀맥·작업전·집합·흰/검은 빈 사진·90도·200px·번호 없는 위쪽 = error, 흐림 = 정답, 180도 = 엉터리 11자. v111: 5번 사진 OCR 응답이 JSON 을 문자열로 두 번 감싸 오는 것(fetch 경로) 풀기 — 2026-12-21 Ego 브라우저 실측 샘플 12장 12/12 일치(첫 요청, 약 1초). v110: 테스터 전용 5번 사진 자동 OCR — 그 행 5번 사진이 새로 올라간 순간 버튼 없이 KDN OCR(최대 2번), 계기번호 비었으면 넣음·같으면 '일치'·다르면 덮지 않고 [사진 값으로 바꾸기]/[그대로]·못 읽으면 '못 읽음', 저장된 행을 열 때 기존 사진은 안 읽음, 같은 사진 ID 는 한 번만. v109: 테스터 전용 5번 사진 OCR — 계기번호(INSTR_NUM) 칸 [OCR] 을 누를 때 그 행에 5번 사진(계기 사진)이 있으면 [5번 사진으로 읽기]/[카메라로(원래)], 5번 사진을 awms OCR 팝업과 같은 요청(axios POST /ami/mob/emr/api-proxy-warebiz, image_data PNG)으로 보내 kdata 를 awms parseMeterId 규칙(11자리+타입코드)으로 판정, 못 읽으면 가운데 60% 로 한 번 더(최대 2번), 결과 창 [넣기]=계기번호 칸(칸 값과 같으면 '같음'만), 5번 사진 없거나 다른 칸이면 원래 OCR 그대로 · 테스터 전용 3번(작업전) 칸 사진첨부 [스캔 (교체 — 이전맥)](마스터 행만): 스캔 사진은 3번 칸에, 작업구분 교체(M1020), 기존 모뎀맥 EXT_FCTY_ID 에 읽은 맥(LTE 012+8), 칸에 다른 값·새 모뎀맥과 같으면 물어봄, 구분상세(REMV_MEMO)는 안내만. v108: 맥 스캐너(헬퍼 앱 1.0.84~ — 아미큐 2.2.29 와 같은 zxing 엔진, 가운데 네모만 해석·Code 93) — 맥 칸 [BARCODE] 를 새 스캐너로(새 모뎀맥 칸은 [사진 사용]이면 4번 칸(모뎀맥 사진) 사진첨부를 열어 [앨범선택] -> 앱이 스캔 사진을 넣음, 사람 손 없는 파일 선택이 막히면 '[앨범선택]을 누르면 들어갑니다' 안내), 4번 칸 사진첨부 창 [사진촬영]·[앨범선택] 밑에 [스캔](스캔 사진이 그 칸에, 맥 칸이 비었으면 값도 — 다르면 물어봄), [맥 오류] 상자 [다시 스캔]도 새 스캐너, 옛 앱(AndroidScanner.hasMacScanner 없음)은 전부 지금 그대로(awms 원래 바코드 스캐너). v107: 헬퍼 설정 '아미고 분기'(무선/0.5) — 아미고 모뎀(마스터 끝 92) + 아미고 슬레이브(HW4050) 일 때만 그 값(window.__helperAmigoBungi, 앱 1.0.83~), 설정 없음·옛 앱 = 무선 그대로, 그 밖은 0.5 강제 그대로, 전 작업자. v106: 아미맵 보안 전환 뒤 작업 검사(beta 빌드 전용) 복구 — search-index 는 enc/ 암호문을, workStatus 는 로그인 토큰으로 읽음. 작업 검사 화면에서 지도 계정(아이디 = awms 아이디)으로 한 번 로그인(Firebase Authentication REST), 비밀번호는 저장 안 하고 갱신 토큰만 localStorage amiMapAuth, 갱신 거절되면 다시 물음, 열쇠 mapSecret/dataKey 로 AES-GCM 풀고 gzip 해제(지도 secure-data.js 와 같은 형식). 조회 실패 밑에 이유 한 줄. v105: 작업 검사 지도 상태키 표에 새 리스트 한산교체('주소|한산교체' -> 코드 e) — 맥 NS_LIST(레지스트리)와 같게. v104: 작업 검사 속도(beta 빌드 전용 그대로) — getDetail 은 슬레이브만(분기), 보낸 행(WORK_STEP 29) 상세를 IndexedDB 에 계정마다 따로 캐시(분기·사진 ID 3~6 만, 25/28 은 매번 받음, 계정 바뀌면 그 계정 것으로), IndexedDB 가 안 되면 캐시 없이 동작, 폰은 사진을 안 받음, 지도 없음 = 노랑 표시만(맥과 같은 판정). v103: 작업 검사에 지도 대조(영준님 2026-11-16 '리스트 = 지도', '완료인지 불가인지가 중요') — 그날 내가 지도에 완료 친 개소 ↔ awms(누락 빨강·지도 없음·개별불가 메모 1자리 차이/번호 없음·지도 계기 없음, 맥 map_check 와 같은 규칙), 그날 등록한 지도 계기 주소가 완료도 불가도 아님 = '지도 완료 안 함' · 불가/개별불가인데 등록 = '지도 불가'(노랑), workStatus 는 그날 바뀐 기록 + 그날 등록 주소 상태키만 읽음, 화면 문구 '리스트' -> '지도', 누락 후보 없앰, beta 빌드 전용 그대로. v102: beta 빌드 전용(__otpNative) — 자재 현황 화면 [작업 검사]: 그날 내 awms 등록을 맥 작업검사(cst_daily_check)와 같은 규칙으로 판정(빨강 할 일·노랑·초록, 사진 판독·지도 완료 없음, 뒷자리 2자리 중복·같은 주소 리스트 계기로 번호 1자리 차이·누락 후보, 모뎀 사용·일별 작업 현황), awms 읽기만. v101: 헬퍼 첫 화면 [자재 현황](앱 1.0.82~) — 앱이 남긴 표시가 있으면 로그인 뒤 자재 현황을 바로 엶. v100: 자재 현황 전 작업자 공개(로그인 아이디만 있으면 — 기록은 각자 helperStock/<USER_ID>). v99: 로그인 진단 — POST /login 응답(상태·success·이동 주소·오류 코드, 값·계정은 안 실음)과 OTP 자동 입력 시각을 Firebase 로그에 남김(간헐 '로그인 화면으로 되돌아감' 원인 확인용) · 네이티브에 OTP 가 없는 빌드(__otpNative=false)면 OTP 요청 표시 없음. v98: 사진 크게 보기(전 작업자 · 헬퍼만) — awms 사진 칸이 새 창(window.open·<a target=_blank>)으로 여는 사진을 같은 화면 위에 띄움, 닫기·이전/다음(지금 행 1 작업전·2 모뎀맥·3 계기·4 집합)·두 손가락 확대·두 번 톡 2배·옆으로 밀기, 저장 흐름 무관 · v96 리스트 지사 안내('리스트 지사 X — 지금 Y' + [X 로 바꾸기]) 전 작업자 공개(__featOn, 자재 현황은 테스터 그대로) · 맥 형식 검사(macFormatError) 사유와 [맥 오류] 상자 제안 줄('한 글자 차이 — X 여부 라벨 재확인 필요')을 명사형으로 — 설비등록 [맥 오류] 상자(전 작업자)와 자재 현황 화면이 같은 문구(허용 외 문자·LTE MAC 자릿수·자릿수 부족/초과·미사용 앞자리·847207 7번째 자리). v97: 테스터 전용 자재 현황 화면(코드명 자재관리, 화면 문구 업무체 — 재고·사용 완료·별도 관리 자재·자재 등록) — 헬퍼 홈 [자재 현황] 버튼. 내 모뎀(출고 20·인계 40, 본인 인계·6/22 이전 출고·소유 N·교체로 뗀 옛 모뎀 뺌) - 시공 목록 맥 = 보유/사용, 종류는 my_stock.kind() 와 같은 규칙(E 추정 없음, 전부 AE), 종류별 보유 awms·따로장부·합계·오늘 사용 표, 자재 추가 = [스캔] 한 번에 한 개(카메라 저절로 닫힘) 대기 목록에 쌓고 들어올 때 검사(형식·종류·내 출고/인계·awms 자재 []·따로장부·목록 중복, 거절 줄은 이유 표시·저장 안 함), [저장] 한 번 PATCH 로 Firebase helperStock/<USER_ID>/offbook/<MAC> 에 기록(awms 에 들어오면 'awms 에 들어옴' 표시, 한 번만 셈). awms 는 읽기만(selectList·selectBarcdQr·getMainList). v96: 계기번호(마스터) 입력 순간 그 계기가 든 지도 리스트 행의 지사와 지금 행 지사(DEPT2)가 다르면 안내 + [X 로 바꾸기] 버튼(누르면 v88 과 같이 currentRow.DEPT2 만 바꿈). 저장된 행(REG_DATE)·슬레이브(MODEM_DIV 20)는 안 띄움. 지사 표 = data/meter-jisa-index.json(라벨 인덱스와 같은 행, DEPT2 묶음). 테스터 전용(__isTester). v95: 설치불가/철거관리(MOBCST2000) — 처음 열 때 모뎀 선택, 목록 지사·임의추가 새 행 지사를 헬퍼 설정 지사로(awms 작업자 세팅 서대문은평 대신, 저장 body DEPT2·vKdnDept 같이 따라감). 대상리스트 행·슬레이브·저장된 행은 그대로. 게이트 __featOn. v94: OTP 요청 마킹 — Enter 키 로그인(keydown) + POST /login 요청(XHR) 시에도 표시(버튼 click 만 보던 구멍, 카톡 OTP 캡쳐 스킵 원인). v93: 계기 리스트 라벨에 선조치 + 새 리스트 이름은 인덱스(__names)에서 읽음(코드 수정 없이 따라옴). v92: 계기 리스트 라벨을 캐시에 고정하지 않고 매번 최신 확인(합동 업로드 후 안 따라오던 문제). v91: AC5E8C 모뎀 통신방식 자동 = k-dcu(90). v90: 12자리 PLC 맥도 내 자재 조회. v89: v86~v88 검사 전 작업자 공개(__featOn). v88: 새 행 지사·동행 헬퍼 설정값 강제 · 25미청구 비고 25. v87: 테스터 전용 입력 검사 — 계기번호(11자리 형식·지도 리스트 소속)·모뎀맥 내 자재 여부 라벨 + 지사 설정값 우선(헬퍼 설정 > 마지막 저장값). v86: 테스터(영준님 계정) 전용 기능 게이트 __isTester + 키보드에 가린 아래쪽 칸(비고 등) 끌어올리기. v85: 맥 오류 검사 — 글자(0-9·A-F)·자릿수(hex12/012+8)·앞6자리 5개(847207은 7번째 0BCDE)를 어기면 [맥 오류] 박스. 손입력 중엔 조용(자릿수 차야 판정), 스캔은 즉시 판정. 자동 재스캔 없음(v82 무한루프 재발 방지). v84: BARCODE intercept 제거 → awms 원래 바코드 스캐너 그대로(우리 구글스캐너 바코드 오독 다발로 원복). QRCODE만 우리 스캐너 유지. v83: BARCODE 1D전용 scanBarcode 원복(잘못된 방향 — 여전히 우리 스캐너). v82: 바코드/큐알 둘다 구글스캐너(scan) 통일 — 1D전용·12자리검증/재시도 폐기(무한루프 유발). v81: BARCODE 1D전용 scanBarcode(폐기). v80: 847207 통신방식 정밀화 — 7번째0 속 8472070E3·E4·D9는 ks-plc(10)로 분기(나머지 0/E=k-dcu, B/C/D=ks-plc). v79: 헬퍼 ⌂(홈) 버튼 = awms 안떠나고 홈 오버레이(돌아가기=재로딩0). AndroidNav 게이트(헬퍼전용). v78: OTP 마킹 if(f) 밖으로 — 인증번호 재발송(password칸 없는)화면서 마킹 누락→캡쳐스킵 버그 수정. v77: OTP 겹침방지 __markOtpReq(OTP발송버튼 클릭→자기앱 로컬플래그). v76: __otpReceived 직접경로(헬퍼내장) + 로그인버튼 btn-login 수정
   var FEAT_RELEASED = true;   // [v89] released input checks on for every helper user (see __featOn)
 
   // firebase RTDB — helper는 AndroidRecorder 없어 logcat 안 남음.
@@ -2650,6 +2650,8 @@ function parseValue(text) {
             ov.appendChild(stkBtn);
           }
         } catch (e) {}
+        // [v129] 자료 보내기 — 지정 작업자에게만(자재 현황 밑, 설정 열기 위)
+        try { var srBtn = window.__srHomeButton && window.__srHomeButton(); if (srBtn) ov.appendChild(srBtn); } catch (e) {}
         ov.appendChild(setBtn);
         document.body.appendChild(ov);
       };
@@ -4320,6 +4322,298 @@ function parseValue(text) {
     ov.querySelector('#__wc_reload').onclick = function () { wcRun(__wc.day || stockYmd(), true); };
   }
   // ===== [v102] 작업 검사 END =====
+
+  // ===== [v129] 자료 보내기 BEGIN (지정 작업자 전용 · awms 읽기만) =====
+  //   영준님 2026-12-30: 작업자 본인 헬퍼가 본인 awms 등록 기록을 읽어 PM 맥으로 보낸다(우리 모뎀작업리스트 사본에
+  //   나중 정정이 빠지고, awms 는 본인 기록만 보여 줘서). 홈 창 [자료 보내기] -> 보낼 양 안내 -> [보내기] 를 눌러야 나간다.
+  //   가 = 올해(2026) 내 시공 행 전부의 글자 칸(getMainList). 나 = 대상 계기(맥이 내려 주는 본인 목록)만 getDetail + 사진 3·4·5·6.
+  //   사진 3·4·6 은 한 모뎀 안에서 같은 사진 -> 파일 ID 가 같으면 한 번만. ID 가 다르면 받아서 내용(SHA-256)이 다를 때만 보냄.
+  //   5 는 계기마다. 한 장씩 1~2초 간격, 진행 표시, [중지]. 맥이 이미 가진 파일 ID 는 건너뜀(이어 보내기).
+  //   ★awms 는 GET 만(getMainList · getDetail · singleFile.innorix). 저장·수정·삭제·전송 호출 없음.
+  //   받는 곳 = 아미큐 맥 백엔드 /hr/*(주소는 RTDB cstBackend/url — 공개 읽기, 터널 주소 꼴만 받음).
+  //   본인 확인 = 지도 로그인 ID 토큰(작업 검사·변대주와 같은 것). 이 파일에 비밀 값 없음. 맥이 토큰 계정 = 보낸 USER_ID 를 본다.
+  var SR_IDS = ['273584'];   // 우영준. 다른 작업자는 PM 이 말한 뒤에만 넣는다
+  var SR_YEAR = '2026', SR_SEEN = 'helperSrUid';
+  var SR_ROW_F = ['INSTR_NUM', 'MB_METER_ID', 'MAC_MODEM', 'DEPT1', 'DEPT2', 'WORK_DATE', 'REG_DATE', 'WORK_DIV', 'INST_M', 'INST_S',
+    'MODEM_DIV', 'WORK_STEP', 'BUSI_NUM', 'DATA_NUM', 'DCU_ID', 'EXT_FCTY_ID', 'BUNGI', 'ATCH_FILE_ID_3', 'ATCH_FILE_ID_4', 'ATCH_FILE_ID_5', 'ATCH_FILE_ID_6'];
+  function srGate(uid) { return !!uid && SR_IDS.indexOf(String(uid)) > -1; }
+  function srMeter(s) { return String(s || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); }
+  function srMac(s) { var m = srMeter(s); return m.length <= 16 ? m : ''; }
+  function srRowSlim(r) { var o = {}; SR_ROW_F.forEach(function (f) { if (r[f] != null && r[f] !== '') o[f] = r[f]; }); return o; }
+  // 상세는 글자·숫자 칸만(객체·배열·긴 글 빼고)
+  function srDetSlim(d) {
+    var o = {};
+    Object.keys(d || {}).forEach(function (k) {
+      var v = d[k], t = typeof v;
+      if (v == null || v === '') return;
+      if (t === 'number' || t === 'boolean' || (t === 'string' && v.length <= 500)) o[k] = v;
+    });
+    return o;
+  }
+  function srKey(r) { return String(r.BUSI_NUM || '') + '|' + srMeter(r.INSTR_NUM) + '|' + srMac(r.MAC_MODEM); }
+  // 보낼 것 계산(순수 함수 — scripts/test_helper_send_records.js). rows = 올해 내 행 전부, targets = [{meter}], det = srKey -> 상세,
+  //   have = 맥이 이미 가진 파일 ID. cmp = 같은 모뎀·같은 칸인데 ID 가 다른 사진(받아서 내용이 다를 때만 보냄).
+  function srPlan(rows, targets, det, have) {
+    var tset = {}, hv = {}, seen = {}, grp = {}, out = { rows: [], photos: [], skipped: 0, noDetail: 0 };
+    (targets || []).forEach(function (t) { var m = srMeter(t && t.meter); if (m) tset[m] = 1; });
+    (have || []).forEach(function (f) { hv[String(f)] = 1; });
+    out.rows = (rows || []).filter(function (r) { return tset[srMeter(r.INSTR_NUM)]; });
+    out.rows.sort(function (a, b) { return (String(a.MODEM_DIV) === '10' ? 0 : 1) - (String(b.MODEM_DIV) === '10' ? 0 : 1); });   // 마스터 먼저
+    out.rows.forEach(function (r) {
+      var d = (det || {})[srKey(r)];
+      if (!d || d._err) { out.noDetail++; return; }
+      var meter = srMeter(r.INSTR_NUM), mac = srMac(r.MAC_MODEM);
+      [3, 4, 6, 5].forEach(function (slot) {
+        var fid = String(d['ATCH_FILE_ID_' + slot] || '').trim();
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(fid)) return;
+        var gk = (mac || meter) + '|' + slot, shared = slot !== 5;
+        if (seen[fid]) return;
+        seen[fid] = 1;
+        var cmp = shared && !!grp[gk];
+        if (shared) grp[gk] = 1;
+        if (hv[fid]) { out.skipped++; return; }
+        out.photos.push({ fid: fid, slot: slot, meter: meter, mac: mac, gk: gk, cmp: cmp });
+      });
+    });
+    return out;
+  }
+  // 내용이 같아 안 보낸 파일 ID(이 폰에 기억) — 이어 보낼 때 다시 받아 견주지 않게
+  function srSameGet(uid) { try { var a = JSON.parse(localStorage.getItem('helperSrSame_' + uid) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function srSameAdd(uid, fid) { try { var a = srSameGet(uid); if (a.indexOf(fid) < 0) { a.push(fid); localStorage.setItem('helperSrSame_' + uid, JSON.stringify(a.slice(-3000))); } } catch (e) {} }
+  var __sr = { stop: false, busy: false, gen: 0 };   // gen = 화면을 닫을 때마다 올림 — 닫힌 화면의 남은 작업은 버림
+  function srBackendUrl() {
+    return fetch(WC_RTDB + '/cstBackend/url.json', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('받는 곳 주소 HTTP ' + r.status); return r.json(); })
+      .then(function (u) {
+        u = String(u || '').replace(/\/+$/, '');
+        if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(u)) throw new Error('받는 곳 주소 없음');   // 토큰을 아무 주소에나 안 보냄
+        return u;
+      });
+  }
+  function srCall(path, opt) {
+    var once = function () {
+      return wcIdToken().then(function (tok) {
+        var o = { method: (opt && opt.method) || 'GET', headers: { Authorization: 'Bearer ' + tok }, cache: 'no-store' };
+        if (opt && opt.body != null) { o.body = opt.body; o.headers['Content-Type'] = opt.type || 'application/json'; }
+        return fetch(__sr.base + path, o);
+      });
+    };
+    return once().then(function (r) {
+      if (r.status !== 401) return r;
+      __wcTok = { id: '', exp: 0 };   // 토큰이 안 먹음 -> 한 번 새로 받아 다시
+      return once();
+    }).then(function (r) {
+      if (r.status === 401) throw wcNeedLogin('지도 로그인이 필요합니다');
+      if (r.status === 403) return r.json().catch(function () { return {}; }).then(function (j) {
+        var e = new Error(String(j.detail || '보낼 수 없는 계정')); e.needLogin = /계정이/.test(e.message); throw e;
+      });
+      if (!r.ok) throw new Error('받는 곳 HTTP ' + r.status);
+      return r.json();
+    });
+  }
+  function srSha(buf) {
+    return crypto.subtle.digest('SHA-256', buf).then(function (h) {
+      return Array.prototype.map.call(new Uint8Array(h), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    });
+  }
+  // awms 사진 한 장 -> { blob(JPEG, 긴 변 800 이하), sha(원본) }. 이미 800 이하 JPEG 면 원본 그대로(다시 압축 안 함)
+  function srPhoto(fid) {
+    return fetch('/singleFile.innorix?atchFileId=' + encodeURIComponent(fid), { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error('사진 HTTP ' + r.status); return r.blob(); })
+      .then(function (b) {
+        return b.arrayBuffer().then(function (ab) {
+          var u = new Uint8Array(ab), jpg = u.length > 3 && u[0] === 0xFF && u[1] === 0xD8 && u[2] === 0xFF;
+          return Promise.all([srSha(ab), createImageBitmap(b)]).then(function (z) {
+            var bmp = z[1], big = Math.max(bmp.width, bmp.height);
+            if (jpg && big <= 800 && u.length <= 1400000) return { blob: new Blob([ab], { type: 'image/jpeg' }), sha: z[0] };
+            var k = Math.min(1, 800 / big), c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+            c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+            return new Promise(function (ok, no) {
+              c.toBlob(function (o) { if (o) ok({ blob: o, sha: z[0] }); else no(new Error('사진 변환 실패')); }, 'image/jpeg', 0.6);
+            });
+          });
+        });
+      });
+  }
+  function srWait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+  function srBox() { return document.getElementById('__sr_body'); }
+  function srMsg(title, sub, btns) {
+    var box = srBox();
+    if (!box) return;
+    box.innerHTML = '<div style="background:#fff;border:1px solid #eaecf0;border-radius:12px;padding:16px 12px">' +
+      '<div style="font-size:16px;font-weight:800;margin-bottom:6px">' + stockEsc(title) + '</div>' +
+      '<div id="__sr_sub" style="font-size:13px;color:#475467;line-height:1.5;white-space:pre-line;margin-bottom:12px">' + stockEsc(sub || '') + '</div>' +
+      '<div id="__sr_btns" style="display:flex;gap:8px"></div></div>';
+    var bb = box.querySelector('#__sr_btns');
+    (btns || []).forEach(function (b) {
+      var e = document.createElement('button');
+      e.textContent = b[0];
+      e.style.cssText = 'flex:1;height:44px;border-radius:10px;font-size:15px;font-weight:800;' + (b[2] ? 'border:0;background:#175cd3;color:#fff' : 'border:1px solid #d0d5dd;background:#fff;color:#344054');
+      e.onclick = b[1];
+      bb.appendChild(e);
+    });
+  }
+  function srSub(t) { var s = document.getElementById('__sr_sub'); if (s) s.textContent = t; }
+  function srClose() { __sr.stop = true; __sr.busy = false; __sr.gen++; var ov = document.getElementById('__helper_sr'); if (ov) ov.remove(); }
+  function srFail(e, gen) {
+    if (gen !== __sr.gen || !srBox()) return;
+    __sr.busy = false;
+    var m = String(e && e.message || e);
+    rec({ stage: 'sr-fail', msg: m.slice(0, 80) });
+    if (e && e.needLogin) return srLoginForm(m);
+    srMsg('보내지 못했습니다', m, [['닫기', srClose], ['다시', srPrepare, 1]]);
+  }
+  function srLoginForm(msg) {
+    var box = srBox();
+    if (!box) return;
+    var inp = 'width:100%;box-sizing:border-box;height:42px;border:1px solid #d0d5dd;border-radius:9px;padding:0 10px;font-size:15px;margin-bottom:8px';
+    box.innerHTML = '<div style="background:#fff;border:1px solid #eaecf0;border-radius:12px;padding:12px 10px">' +
+      '<div style="font-size:15px;font-weight:700;margin-bottom:4px">지도 로그인</div>' +
+      '<div style="font-size:12px;color:#667085;margin-bottom:10px">본인 확인용 · 본인 지도 계정 · 비밀번호는 저장하지 않습니다</div>' +
+      '<input id="__sr_lid" autocomplete="username" placeholder="지도 아이디" style="' + inp + '">' +
+      '<input id="__sr_lpw" type="password" autocomplete="current-password" placeholder="지도 비밀번호" style="' + inp + '">' +
+      '<div id="__sr_lmsg" style="font-size:12px;color:#d92d20;min-height:16px;margin-bottom:6px">' + stockEsc(/계정이|다시 로그인/.test(msg || '') ? msg : '') + '</div>' +
+      '<button id="__sr_lgo" style="width:100%;height:42px;border:0;border-radius:9px;background:#175cd3;color:#fff;font-size:15px;font-weight:800">로그인</button></div>';
+    var id = box.querySelector('#__sr_lid');
+    var sv = wcAuthSaved();
+    id.value = (sv && sv.login) || stockMe() || '';
+    box.querySelector('#__sr_lgo').onclick = function () {
+      var b = this, pw = box.querySelector('#__sr_lpw'), m = box.querySelector('#__sr_lmsg');
+      if (!id.value.trim() || !pw.value) { m.textContent = '아이디와 비밀번호를 넣어 주세요'; return; }
+      b.disabled = true; m.textContent = '';
+      wcSignIn(id.value, pw.value).then(function () { pw.value = ''; srPrepare(); })
+        .catch(function (e) { b.disabled = false; pw.value = ''; m.textContent = String(e && e.message || e); });
+    };
+  }
+  // 1단계: 읽기만 — 받는 곳 주소·본인 목록 받고, awms 에서 내 행·대상 상세를 읽어 보낼 양을 센다. 여기까지 기록은 안 나간다.
+  function srPrepare() {
+    if (__sr.busy) return;
+    var me = stockMe();
+    if (!srGate(me)) { srClose(); return; }
+    __sr.busy = true; __sr.stop = false; __sr.me = me;
+    var gen = __sr.gen;
+    srMsg('준비 중', '받는 곳 확인…', [['취소', srClose]]);
+    srBackendUrl().then(function (u) { __sr.base = u; return srCall('/hr/targets?uid=' + encodeURIComponent(me)); })
+      .then(function (t) {
+        if (gen !== __sr.gen) return [];
+        __sr.targets = t.targets || []; __sr.have = t.have || [];
+        srSub('awms 등록 내용 조회…');
+        var today = stockYmd(), end = today.slice(0, 4) === SR_YEAR ? today : SR_YEAR + '1231';
+        return stockMain(SR_YEAR + '0101', end);
+      }).then(function (rows) {
+        if (gen !== __sr.gen) return;
+        __sr.rows = rows;
+        var tset = {}; __sr.targets.forEach(function (t) { tset[srMeter(t.meter)] = 1; });
+        var list = rows.filter(function (r) { return tset[srMeter(r.INSTR_NUM)]; }), i = 0, done = 0;
+        __sr.det = {};
+        var worker = function () {
+          if (gen !== __sr.gen || i >= list.length) return Promise.resolve();
+          var r = list[i++];
+          return wcDetail(r).then(function (d) {
+            if (gen !== __sr.gen) return;
+            __sr.det[srKey(r)] = d; done++;
+            srSub('대상 계기 상세 조회 ' + done + ' / ' + list.length);
+            return srWait(150).then(worker);
+          });
+        };
+        return Promise.all([worker(), worker()]);
+      }).then(function () {
+        if (gen !== __sr.gen || !srBox()) return;
+        __sr.busy = false;
+        var p = __sr.plan = srPlan(__sr.rows, __sr.targets, __sr.det, __sr.have.concat(srSameGet(me)));
+        rec({ stage: 'sr-plan', rows: __sr.rows.length, t: p.rows.length, photos: p.photos.length, skip: p.skipped, nodet: p.noDetail });
+        srMsg('자료 보내기', '등록 내용 ' + __sr.rows.length + '건, 사진 ' + p.photos.length + '장을 보냅니다' +
+          '\n대상 계기 기록 ' + p.rows.length + '건(상세 포함)' +
+          (p.skipped ? '\n이미 받은 사진 ' + p.skipped + '장은 건너뜁니다' : '') +
+          (p.noDetail ? '\n상세 조회 실패 ' + p.noDetail + '건 — 다시 누르면 이어서' : ''),
+          [['취소', srClose], ['보내기', srSend, 1]]);
+      }).catch(function (e) { srFail(e, gen); });
+  }
+  // 2단계: [보내기] 뒤에만. 글자(행 전부) -> 대상 상세 -> 사진 한 장씩
+  function srSend() {
+    if (__sr.busy) return;
+    __sr.busy = true; __sr.stop = false;
+    var gen = __sr.gen, me = __sr.me, p = __sr.plan, q = '?uid=' + encodeURIComponent(me), sent = 0, same = 0, bad = 0, hashes = {};
+    var stopBtn = [['중지', function () { __sr.stop = true; srSub('중지하는 중…'); }]];
+    srMsg('보내는 중', '등록 내용 ' + __sr.rows.length + '건…', stopBtn);
+    srCall('/hr/rows' + q, { method: 'POST', body: JSON.stringify(__sr.rows.map(srRowSlim)) }).then(function () {
+      var i = 0;
+      var next = function () {
+        if (__sr.stop || gen !== __sr.gen || i >= p.rows.length) return Promise.resolve();
+        var r = p.rows[i++], d = __sr.det[srKey(r)];
+        if (!d || d._err) return next();
+        srSub('대상 계기 상세 ' + i + ' / ' + p.rows.length);
+        return srCall('/hr/detail' + q + '&meter=' + srMeter(r.INSTR_NUM) + '&mac=' + srMac(r.MAC_MODEM), { method: 'POST', body: JSON.stringify(srDetSlim(d)) }).then(next);
+      };
+      return next();
+    }).then(function () {
+      var i = 0;
+      var one = function (ph) {
+        return srPhoto(ph.fid).then(function (x) {
+          var hs = hashes[ph.gk] = hashes[ph.gk] || {};
+          if (ph.cmp && hs[x.sha]) { same++; srSameAdd(me, ph.fid); return; }   // ID 만 다르고 같은 사진
+          if (ph.slot !== 5) hs[x.sha] = 1;
+          return srCall('/hr/photo' + q + '&meter=' + ph.meter + '&mac=' + ph.mac + '&slot=' + ph.slot + '&fid=' + encodeURIComponent(ph.fid),
+            { method: 'POST', body: x.blob, type: 'image/jpeg' }).then(function () { sent++; });
+        });
+      };
+      var next = function () {
+        if (__sr.stop || gen !== __sr.gen || i >= p.photos.length) return Promise.resolve();
+        var ph = p.photos[i++];
+        srSub('사진 ' + i + ' / ' + p.photos.length + (bad ? ' · 실패 ' + bad : ''));
+        return one(ph).catch(function (e) {
+          if (e && e.needLogin) throw e;
+          return srWait(1500).then(function () { return one(ph); }).catch(function (e2) { if (e2 && e2.needLogin) throw e2; bad++; });
+        }).then(function () { return srWait(1000 + Math.floor(Math.random() * 1000)); }).then(next);
+      };
+      return next();
+    }).then(function () {
+      if (gen !== __sr.gen) return;
+      __sr.busy = false;
+      var left = p.photos.length - sent - same - bad;
+      rec({ stage: 'sr-done', sent: sent, same: same, bad: bad, left: left, stop: !!__sr.stop });
+      if (!srBox()) return;
+      srMsg(__sr.stop ? '중지했습니다' : (bad ? '일부 실패' : '보냈습니다'),
+        '등록 내용 ' + __sr.rows.length + '건 · 사진 ' + sent + '장 보냄' + (same ? ' · 같은 사진 ' + same + '장 생략' : '') +
+        (bad ? '\n실패 ' + bad + '장' : '') + (left > 0 ? '\n남은 사진 ' + left + '장' : '') +
+        ((bad || left > 0) ? '\n[이어 보내기]를 누르면 남은 것만 보냅니다' : ''),
+        (bad || left > 0) ? [['닫기', srClose], ['이어 보내기', srPrepare, 1]] : [['닫기', srClose, 1]]);
+    }).catch(function (e) { srFail(e, gen); });
+  }
+  function srOpen() {
+    if (document.getElementById('__helper_sr')) return;
+    if (!srGate(stockMe())) return;
+    var ov = document.createElement('div');
+    ov.id = '__helper_sr';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#f9fafb;overflow-y:auto;font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#101828;' +
+      'padding:calc(env(safe-area-inset-top,0px) + 12px) 12px calc(env(safe-area-inset-bottom,0px) + 24px);box-sizing:border-box;';
+    ov.innerHTML = '<div style="font-size:20px;font-weight:800;margin-bottom:10px">자료 보내기 <span style="font-size:11px;color:#98a2b3;font-weight:400">' + VER + '</span></div><div id="__sr_body"></div>';
+    document.body.appendChild(ov);
+    __sr.busy = false; __sr.stop = false;
+    rec({ stage: 'sr-open' });
+    srPrepare();
+  }
+  // 홈 창 버튼 하나 — 지정 작업자에게만. awms 로그인 전(아이디 모름)에는 이 폰에서 마지막으로 본 지정 아이디가 있을 때만 보이고, 누르면 안내만.
+  function srHomeButton() {
+    var me = stockMe(), seen = '';
+    try {
+      if (me) { if (srGate(me)) localStorage.setItem(SR_SEEN, me); else localStorage.removeItem(SR_SEEN); }
+      seen = localStorage.getItem(SR_SEEN) || '';
+    } catch (e) {}
+    if (!(me ? srGate(me) : srGate(seen))) return null;
+    var b = document.createElement('button');
+    b.textContent = '자료 보내기';
+    b.style.cssText = 'background:#175cd3;color:#fff;border:none;border-radius:14px;padding:14px 40px;font-size:17px;font-weight:800;';
+    b.onclick = function () {
+      var now = stockMe();
+      if (!now) { alert('awms 로그인 후 눌러 주세요'); return; }
+      if (!srGate(now)) { b.remove(); return; }
+      srOpen();
+    };
+    return b;
+  }
+  window.__srHomeButton = srHomeButton;
+  // ===== [v129] 자료 보내기 END =====
 
   function openStockPage() {
     if (document.getElementById('__helper_stock')) return;
