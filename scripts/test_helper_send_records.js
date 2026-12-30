@@ -34,11 +34,11 @@ function env(me, seen) {
 }
 const L = load(env('273584'));
 // ── 게이트: 지정 아이디만 ──
-eq('지정 목록', L.SR_IDS, ['273584']);
-for (const id of ['729201', '231918', '876359', '529199', '723685', '', null, undefined, '2735840', '27358']) eq('gate off ' + id, L.srGate(id), false);
+eq('지정 목록', L.SR_IDS, ['273584', '723685']);
+for (const id of ['729201', '231918', '876359', '529199', '', null, undefined, '2735840', '27358']) eq('gate off ' + id, L.srGate(id), false);
 eq('gate on', L.srGate('273584'), true);
 // 홈 버튼: 다른 작업자·로그인 전(이 폰에서 지정 아이디를 본 적 없음)은 버튼 없음
-for (const id of ['729201', '723685']) { const e = env(id); eq('버튼 없음 ' + id, load(e).srHomeButton(), null); }
+for (const id of ['729201', '529199']) { const e = env(id); eq('버튼 없음 ' + id, load(e).srHomeButton(), null); }
 { const e = env(''); eq('로그인 전·기억 없음 -> 버튼 없음', load(e).srHomeButton(), null); }
 { const e = env('729201', '273584'); eq('다른 사람이 로그인 -> 버튼 없음', load(e).srHomeButton(), null); eq('기억 지움', e.store.helperSrUid, undefined); }
 { const e = env('273584'); const b = load(e).srHomeButton(); eq('버튼 글자', b && b.textContent, '자료 보내기'); b.onclick(); eq('누르면 엶', e.opened, 1); eq('기억', e.store.helperSrUid, '273584'); }
